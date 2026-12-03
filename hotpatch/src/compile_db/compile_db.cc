@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "hotswap/compile_db/json.h"
+#include "hotswap/error.h"
 
 namespace fs = std::filesystem;
 
@@ -45,28 +46,23 @@ std::vector<std::string> SplitCommand(const std::string& command) {
   return out;
 }
 
-bool LoadCompileDb(const std::string& path, std::vector<CompileCommand>& out,
-                   std::string& error) {
+std::vector<CompileCommand> LoadCompileDb(const std::string& path) {
   std::ifstream in(path);
-  if (!in) {
-    error = "impossible d'ouvrir " + path;
-    return false;
-  }
+  if (!in) throw Error("impossible d'ouvrir " + path);
   std::stringstream buf;
   buf << in.rdbuf();
   std::string text = buf.str();
 
   Json root;
-  if (!ParseJson(text, root, error)) {
-    error = path + " : " + error;
-    return false;
+  try {
+    root = ParseJson(text);
+  } catch (const Error& e) {
+    throw Error(path + " : " + e.what());  // say which file is broken
   }
-  if (root.type != Json::Type::kArray) {
-    error = path + " : un tableau JSON est attendu";
-    return false;
-  }
+  if (root.type != Json::Type::kArray)
+    throw Error(path + " : un tableau JSON est attendu");
 
-  out.clear();
+  std::vector<CompileCommand> out;
   for (const Json& entry : root.arr) {
     const Json* dir = FindKey(entry, "directory");
     const Json* file = FindKey(entry, "file");
@@ -92,7 +88,7 @@ bool LoadCompileDb(const std::string& path, std::vector<CompileCommand>& out,
     cc.file = (ec ? src : canon).string();
     out.push_back(std::move(cc));
   }
-  return true;
+  return out;
 }
 
 std::string FindCompileDb(const std::string& program) {

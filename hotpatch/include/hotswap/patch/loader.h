@@ -43,10 +43,10 @@ class Loader {
    * `RTLD_LOCAL` keeps the patch out of the global symbol namespace, so a
    * later lookup of an original function can never land on a patch.
    *
-   * @param error Filled in on failure.
-   * @return The loaded patch; empty on failure.
+   * @return The loaded patch.
+   * @throws Error if `dlopen` fails.
    */
-  LoadedPatch Load(const std::string& library, std::string& error) const;
+  LoadedPatch Load(const std::string& library) const;
 };
 
 }  // namespace hotswap

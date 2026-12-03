@@ -26,9 +26,9 @@ struct ObjectSymbols {
  * redirect nor a warning. Bookkeeping symbols (guard variables, vtables,
  * typeinfo…) are left out of `fresh_state`.
  *
- * @param error Filled in if `nm` fails.
+ * @throws Error if `nm` fails.
  */
-ObjectSymbols ReadSymbols(const std::string& object, std::string& error);
+ObjectSymbols ReadSymbols(const std::string& object);
 
 /** @brief Demangles a C++ name; returns it unchanged if it is not mangled. */
 std::string Demangle(const std::string& name);

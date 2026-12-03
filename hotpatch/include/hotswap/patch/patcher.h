@@ -44,13 +44,12 @@ class Patcher {
    * @brief Points every previous version to the new entries, threads paused.
    * @param new_entries Each function of the patch with its address in the
    * patch.
-   * @param result Filled in on success.
-   * @param error Filled in on failure; nothing is written then.
-   * @return true if the jumps were written.
+   * @return What was redirected.
+   * @throws Error if the jumps could not be written; nothing is written and
+   *         the known versions are unchanged then.
    */
-  bool Redirect(
-      const std::vector<std::pair<std::string, uint8_t*>>& new_entries,
-      Result& result, std::string& error);
+  Result Redirect(
+      const std::vector<std::pair<std::string, uint8_t*>>& new_entries);
 
  private:
   /// Every known address of a function: the original, then each patch.

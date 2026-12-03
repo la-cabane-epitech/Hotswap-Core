@@ -2,11 +2,14 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
+
+#include "hotswap/error.h"
 
 namespace hotswap {
 
-bool ParseArgs(int argc, const char* const* argv, LauncherOptions& options) {
-  options = LauncherOptions();
+LauncherOptions ParseArgs(int argc, const char* const* argv) {
+  LauncherOptions options;
   int i = 1;
   for (; i < argc; ++i) {
     if (std::strcmp(argv[i], "--") == 0) {
@@ -14,17 +17,18 @@ bool ParseArgs(int argc, const char* const* argv, LauncherOptions& options) {
       break;
     }
     if (argv[i][0] != '-') break;  // first argument that is not an option
-    if (std::strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+    if (std::strcmp(argv[i], "-p") == 0) {
+      if (i + 1 >= argc) throw UsageError("-p attend un chemin");
       options.compile_db = argv[++i];
     } else if (std::strcmp(argv[i], "-v") == 0) {
       options.verbose = true;
     } else {
-      return false;
+      throw UsageError(std::string("option inconnue : ") + argv[i]);
     }
   }
-  if (i >= argc) return false;  // no program
+  if (i >= argc) throw UsageError("aucun programme à lancer");
   options.program_index = i;
-  return true;
+  return options;
 }
 
 void PrintUsage() {

@@ -29,10 +29,9 @@ void Patcher::RecordOriginals(const std::vector<std::string>& symbols) {
   }
 }
 
-bool Patcher::Redirect(
-    const std::vector<std::pair<std::string, uint8_t*>>& new_entries,
-    Result& result, std::string& error) {
-  result = {};
+Patcher::Result Patcher::Redirect(
+    const std::vector<std::pair<std::string, uint8_t*>>& new_entries) {
+  Result result;
   std::vector<platform::CodeWrite> writes;
   std::vector<std::pair<std::string, uint8_t*>> fresh;
   for (const auto& [sym, now] : new_entries) {
@@ -54,7 +53,7 @@ bool Patcher::Redirect(
     fresh.emplace_back(sym, now);
   }
 
-  if (!platform::ApplyWrites(writes, error)) return false;
+  platform::ApplyWrites(writes);  // throws before anything below changes
 
   // The new versions become "previous" ones for the next patch.
   for (auto& [sym, entry] : fresh) {
@@ -66,7 +65,7 @@ bool Patcher::Redirect(
   }
   result.functions = fresh.size();
   result.jumps = writes.size();
-  return true;
+  return result;
 }
 
 }  // namespace hotswap

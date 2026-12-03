@@ -28,6 +28,8 @@
 #include <cstring>
 #include <thread>
 
+#include "hotswap/error.h"
+
 namespace hotswap::platform {
 namespace {
 
@@ -68,25 +70,23 @@ void OnSuspendSignal(int, siginfo_t*, void* uc) {
   errno = saved_errno;
 }
 
-bool WriteOne(const CodeWrite& w, std::string& error) {
+// Runs while the other threads are paused: no allocation, no exception.
+// Returns nullptr on success, or the step that failed (errno is set).
+const char* WriteOne(const CodeWrite& w) {
   const uintptr_t page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
   auto addr = reinterpret_cast<uintptr_t>(w.addr);
   uintptr_t first = addr & ~(page - 1);
   size_t len = ((addr + w.size - 1) & ~(page - 1)) - first + page;
   auto* p = reinterpret_cast<void*>(first);
 
-  if (mprotect(p, len, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
-    error = std::string("mprotect RWX refusé : ") + std::strerror(errno);
-    return false;
-  }
+  if (mprotect(p, len, PROT_READ | PROT_WRITE | PROT_EXEC) != 0)
+    return "mprotect RWX refusé";
   std::memcpy(w.addr, w.bytes, w.size);
   __builtin___clear_cache(reinterpret_cast<char*>(w.addr),
                           reinterpret_cast<char*>(w.addr) + w.size);
-  if (mprotect(p, len, PROT_READ | PROT_EXEC) != 0) {
-    error = std::string("mprotect R-X refusé : ") + std::strerror(errno);
-    return false;
-  }
-  return true;
+  if (mprotect(p, len, PROT_READ | PROT_EXEC) != 0)
+    return "mprotect R-X refusé";
+  return nullptr;
 }
 
 bool PcInWrites(uintptr_t pc, const std::vector<CodeWrite>& writes) {
@@ -136,13 +136,10 @@ void Init() {
 
 void* FindOriginal(const char* name) { return dlsym(RTLD_DEFAULT, name); }
 
-bool ApplyWrites(const std::vector<CodeWrite>& writes, std::string& error) {
+void ApplyWrites(const std::vector<CodeWrite>& writes) {
   for (int attempt = 0; attempt < 200; ++attempt) {
     int n = ListOtherThreads();
-    if (n < 0) {
-      error = "impossible de lire /proc/self/task";
-      return false;
-    }
+    if (n < 0) throw Error("impossible de lire /proc/self/task");
     thread_count.store(n);
     for (int i = 0; i < n; ++i) thread_pcs[i].store(0);
     parked_count.store(0);
@@ -157,26 +154,35 @@ bool ApplyWrites(const std::vector<CodeWrite>& writes, std::string& error) {
     if (!WaitFor(parked_count, sent)) {
       hold_threads.store(false);
       WaitFor(released_count, parked_count.load());
-      error = "un thread n'a pas répondu au signal de pause (signal bloqué ?)";
-      return false;
+      throw Error(
+          "un thread n'a pas répondu au signal de pause (signal bloqué ?)");
     }
 
     bool busy = false;
     for (int i = 0; i < n && !busy; ++i)
       busy = PcInWrites(thread_pcs[i].load(), writes);
 
-    bool ok = true;
-    if (!busy)
-      for (const auto& w : writes)
-        if (!(ok = WriteOne(w, error))) break;
+    const char* failed = nullptr;
+    int failed_errno = 0;
+    if (!busy) {
+      for (const auto& w : writes) {
+        if ((failed = WriteOne(w))) {
+          failed_errno = errno;
+          break;
+        }
+      }
+    }
 
     hold_threads.store(false);
     WaitFor(released_count, sent);
-    if (!busy) return ok;
+    // The threads run again: from here on, throwing is safe.
+    if (failed)
+      throw Error(std::string(failed) + " : " + std::strerror(failed_errno));
+    if (!busy) return;
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
-  error = "un thread est resté au milieu d'une entrée de fonction à patcher";
-  return false;
+  throw Error(
+      "un thread est resté au milieu d'une entrée de fonction à patcher");
 }
 
 const char* PreloadEnvVar() { return "LD_PRELOAD"; }

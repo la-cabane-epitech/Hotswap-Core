@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <sstream>
 
+#include "hotswap/error.h"
 #include "hotswap/platform/platform.h"
 #include "hotswap/platform/process.h"
 
@@ -31,7 +32,7 @@ std::string Demangle(const std::string& name) {
   return s;
 }
 
-ObjectSymbols ReadSymbols(const std::string& object, std::string& error) {
+ObjectSymbols ReadSymbols(const std::string& object) {
   ObjectSymbols out;
   // On Linux nm gives weak symbols the types W/V/u, filtered below; on macOS
   // --no-weak is needed.
@@ -40,10 +41,7 @@ ObjectSymbols ReadSymbols(const std::string& object, std::string& error) {
 #else
   RunResult r = RunCommand({"nm", object}, "");
 #endif
-  if (r.exit_code != 0) {
-    error = "nm a échoué : " + r.output;
-    return out;
-  }
+  if (r.exit_code != 0) throw Error("nm a échoué : " + r.output);
   std::istringstream lines(r.output);
   std::string line;
   while (std::getline(lines, line)) {

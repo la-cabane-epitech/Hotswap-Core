@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 
+#include "hotswap/error.h"
 #include "hotswap/platform/platform.h"
 
 #if defined(__APPLE__)
@@ -32,15 +33,13 @@ fs::path SelfPath() {
 
 }  // namespace
 
-bool FindAgent(fs::path& agent, std::string& error) {
-  agent = SelfPath().parent_path() /
-          (std::string("libhotswap_agent") + platform::SharedLibSuffix());
+fs::path FindAgent() {
+  fs::path agent = SelfPath().parent_path() / (std::string("libhotswap_agent") +
+                                               platform::SharedLibSuffix());
   std::error_code ec;
-  if (!fs::exists(agent, ec)) {
-    error = "agent introuvable : " + agent.string();
-    return false;
-  }
-  return true;
+  if (!fs::exists(agent, ec))
+    throw Error("agent introuvable : " + agent.string());
+  return agent;
 }
 
 void InjectAgent(const fs::path& agent, const fs::path& compile_db,

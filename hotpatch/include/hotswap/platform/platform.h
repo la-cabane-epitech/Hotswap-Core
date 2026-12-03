@@ -32,13 +32,13 @@ void Init();
  * The other threads are paused, then we check that none is stopped in the
  * middle of an area about to be rewritten. If one is, they are resumed and the
  * attempt is retried a little later. The instruction cache is flushed after
- * writing.
+ * writing. Nothing throws while the threads are paused: the error is thrown
+ * once they run again.
  *
  * @param writes Writes to apply.
- * @param error Filled in on failure.
- * @return true if every write was applied.
+ * @throws Error if the writes could not be applied.
  */
-bool ApplyWrites(const std::vector<CodeWrite>& writes, std::string& error);
+void ApplyWrites(const std::vector<CodeWrite>& writes);
 
 /** @brief Name of the preload environment variable (`LD_PRELOAD` or
  * `DYLD_INSERT_LIBRARIES`). */

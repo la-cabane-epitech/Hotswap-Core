@@ -17,11 +17,10 @@ namespace hotswap {
 
 /**
  * @brief Finds the agent library, installed next to the launcher.
- * @param agent Filled with its path on success.
- * @param error Filled in if it is missing.
- * @return true if the agent was found.
+ * @return Its path.
+ * @throws Error if it is missing.
  */
-bool FindAgent(std::filesystem::path& agent, std::string& error);
+std::filesystem::path FindAgent();
 
 /**
  * @brief Sets the environment so that the next `exec` loads the agent.

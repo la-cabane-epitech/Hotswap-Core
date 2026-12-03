@@ -80,5 +80,6 @@ Target architecture (for the Lucidchart diagram):
 - Never reuse code from jet-live, Hot++ or KlemenPl/HotPP. Their techniques can be explained, and any inspiration must be cited in the technology watch.
 - When research or an experiment is done, propose the matching technology watch entry (reference, URL, summary, contribution/limit for the project).
 - Keep the CMake + Conan build and document public APIs with Doxygen.
-- Follow the Google C++ Style Guide (decided Dec. 2026): `.h`/`.cc`, `PascalCase` functions, no exceptions. Run `clang-format` (root `.clang-format`) on every changed file.
+- Follow the Google C++ Style Guide (decided Dec. 2026) for naming, files and formatting: `.h`/`.cc`, `PascalCase` functions. Run `clang-format` (root `.clang-format`) on every changed file.
+- **Exception to Google style (decided Dec. 2026): errors are exceptions**, as the C++ Core Guidelines recommend (E.2). Throw `hotswap::Error` (`include/hotswap/error.h`). No exception may ever reach the target program: catch everything at the agent's boundaries (watcher thread, library constructor, `hotswap_start`), and never throw while threads are paused (`platform::ApplyWrites`). The launcher catches in `main()`.
 - Measure before optimizing: every performance claim must be backed by a benchmark.

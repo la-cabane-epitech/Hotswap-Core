@@ -1,5 +1,6 @@
 #include "hotswap/rebuild/compiler.h"
 
+#include "hotswap/error.h"
 #include "hotswap/platform/process.h"
 
 namespace hotswap {
@@ -23,14 +24,10 @@ std::vector<std::string> Compiler::Arguments(const CompileCommand& cc,
   return out;
 }
 
-bool Compiler::Compile(const CompileCommand& cc, const std::string& object,
-                       std::string& error) const {
+void Compiler::Compile(const CompileCommand& cc,
+                       const std::string& object) const {
   RunResult r = RunCommand(Arguments(cc, object), cc.directory);
-  if (r.exit_code != 0) {
-    error = r.output;
-    return false;
-  }
-  return true;
+  if (r.exit_code != 0) throw Error("erreur de compilation :\n" + r.output);
 }
 
 }  // namespace hotswap

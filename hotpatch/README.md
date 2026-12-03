@@ -78,7 +78,7 @@ Components are grouped by stage, with the same folders in `src/` (sources) and `
 | | Injector | `injector.h/.cc` | Finds the agent next to the launcher, sets `LD_PRELOAD` / `DYLD_INSERT_LIBRARIES` and `HOTSWAP_*`. |
 | `agent/` | Agent | `agent.cc`, `include/hotswap/hotswap.h` | Starts inside the program, runs the watch → reload loop, logs timings. |
 | `compile_db/` | Compilation database | `compile_db.h/.cc` | Finds and loads `compile_commands.json`, splits `command` strings into arguments. |
-| | JSON reader | `json.h/.cc` | Minimal JSON parser (no dependency, no exceptions) used by `compile_db`. |
+| | JSON reader | `json.h/.cc` | Minimal JSON parser (no dependency) used by `compile_db`. |
 | `rebuild/` | FileWatcher | `file_watcher.h/.cc` | Detects saved sources (polling of the modification time). |
 | | Compiler | `compiler.h/.cc` | Recompiles one TU with the original flags + `-fPIC`. |
 | | Linker | `linker.h/.cc` | Links the object into a `.so` / `.dylib`. |
@@ -90,19 +90,30 @@ Components are grouped by stage, with the same folders in `src/` (sources) and `
 | | Process | `process.h/.cc` | Runs external commands (compiler, linker, `nm`). |
 | | Log | `log.h` | `[hotswap] …` lines on stderr. |
 
-Includes name the folder: `#include "hotswap/patch/jump.h"`. Only the public C API, `hotswap/hotswap.h`, is at the top level.
+Includes name the folder: `#include "hotswap/patch/jump.h"`. Only the public C API, `hotswap/hotswap.h`, and the exception types, `hotswap/error.h`, are at the top level.
 Every component except the agent's entry point and the launcher's `main()` is built into the `hotswap_core` static library, which the agent, the launcher and the unit tests link.
 
 ### Code style
 
 The code follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html):
 `PascalCase` types and functions, `snake_case` variables, `kConstant`, `member_` for class members,
-`.h` / `.cc` files with `#ifndef` guards, and no exceptions (errors are returned as `bool` + message).
+`.h` / `.cc` files with `#ifndef` guards.
 Formatting is defined by `.clang-format` at the repository root:
 
 ```bash
 find hotpatch/src hotpatch/include hotpatch/tests/unit -name '*.cc' -o -name '*.h' | xargs clang-format -i
 ```
+
+**One exception to Google style: errors are reported with exceptions**, as the
+[C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#e2-throw-an-exception-to-signal-that-a-function-cant-perform-its-assigned-task)
+recommend. Components throw `hotswap::Error` (`include/hotswap/error.h`); the launcher's `main()`
+catches it, prints the message and returns 1 (2 for a `UsageError`). The agent runs inside someone
+else's program, so two rules keep an exception from ever reaching it:
+
+- every exception is caught at the agent's boundaries: the watcher thread (a failed reload is logged
+  and the old code keeps running), the library constructor and `hotswap_start()`;
+- nothing throws while the other threads are paused (`platform::ApplyWrites`): the error is thrown
+  once they run again, so a failure can never leave them stopped.
 
 The C API (`hotswap_start`) keeps its C-style name: it is the stable entry point for C programs.
 

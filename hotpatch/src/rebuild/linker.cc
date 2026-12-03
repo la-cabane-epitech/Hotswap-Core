@@ -2,6 +2,7 @@
 
 #include <filesystem>
 
+#include "hotswap/error.h"
 #include "hotswap/platform/platform.h"
 #include "hotswap/platform/process.h"
 
@@ -15,17 +16,13 @@ std::vector<std::string> Linker::Driver(const CompileCommand& cc) {
   return out;
 }
 
-bool Linker::Link(const CompileCommand& cc, const std::string& object,
-                  const std::string& library, std::string& error) const {
+void Linker::Link(const CompileCommand& cc, const std::string& object,
+                  const std::string& library) const {
   std::vector<std::string> argv = Driver(cc);
   for (auto& f : platform::SharedLinkFlags()) argv.push_back(f);
   argv.insert(argv.end(), {"-o", library, object});
   RunResult r = RunCommand(argv, cc.directory);
-  if (r.exit_code != 0) {
-    error = r.output;
-    return false;
-  }
-  return true;
+  if (r.exit_code != 0) throw Error("échec du link du patch :\n" + r.output);
 }
 
 }  // namespace hotswap

@@ -22,6 +22,8 @@
 #include <cstring>
 #include <thread>
 
+#include "hotswap/error.h"
+
 namespace hotswap::platform {
 namespace {
 
@@ -88,9 +90,11 @@ void Init() {}
 
 void* FindOriginal(const char* name) { return dlsym(RTLD_DEFAULT, name); }
 
-bool ApplyWrites(const std::vector<CodeWrite>& writes, std::string& error) {
+void ApplyWrites(const std::vector<CodeWrite>& writes) {
   thread_t self = mach_thread_self();
   bool done = false;
+  const char* error = nullptr;  // set while paused: no allocation there
+  kern_return_t write_error = KERN_SUCCESS;
 
   for (int attempt = 0; attempt < 200 && !done; ++attempt) {
     thread_act_array_t threads = nullptr;
@@ -110,10 +114,9 @@ bool ApplyWrites(const std::vector<CodeWrite>& writes, std::string& error) {
     if (!busy) {
       done = true;
       for (const auto& w : writes) {
-        kern_return_t kr = WriteOne(w);
-        if (kr != KERN_SUCCESS) {
-          error = std::string("écriture du code refusée : ") +
-                  mach_error_string(kr);
+        write_error = WriteOne(w);
+        if (write_error != KERN_SUCCESS) {
+          error = "écriture du code refusée";
           done = false;
           break;
         }
@@ -133,9 +136,13 @@ bool ApplyWrites(const std::vector<CodeWrite>& writes, std::string& error) {
       break;  // success, or a write failure that retrying will not fix
   }
   mach_port_deallocate(mach_task_self(), self);
-  if (!done && error.empty())
-    error = "un thread est resté au milieu d'une entrée de fonction à patcher";
-  return done;
+  // The threads run again: from here on, throwing is safe.
+  if (done) return;
+  if (write_error != KERN_SUCCESS)
+    throw Error(std::string(error) + " : " + mach_error_string(write_error));
+  throw Error(error ? error
+                    : "un thread est resté au milieu d'une entrée de fonction "
+                      "à patcher");
 }
 
 const char* PreloadEnvVar() { return "DYLD_INSERT_LIBRARIES"; }

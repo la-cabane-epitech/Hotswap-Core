@@ -4,7 +4,7 @@
 //
 // Minimal harness on purpose (no external dependency): each TEST registers a
 // function, EXPECT_* records failures, main() runs them all and returns 1 if
-// any failed.
+// any failed. An exception escaping a test counts as a failure.
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -16,6 +16,7 @@
 
 #include "hotswap/compile_db/compile_db.h"
 #include "hotswap/compile_db/json.h"
+#include "hotswap/error.h"
 #include "hotswap/launcher/cli.h"
 
 namespace fs = std::filesystem;
@@ -56,10 +57,30 @@ struct Registrar {
 
 #define EXPECT_EQ(a, b) EXPECT_TRUE((a) == (b))
 
+// Runs `statement`, expecting it to throw `Type`; `message` receives what().
+#define EXPECT_THROW_MESSAGE(statement, Type, message)                     \
+  do {                                                                     \
+    message.clear();                                                       \
+    try {                                                                  \
+      statement;                                                           \
+      std::fprintf(stderr, "  %s:%d: expected %s to throw %s\n", __FILE__, \
+                   __LINE__, #statement, #Type);                           \
+      ++failures;                                                          \
+    } catch (const Type& e) {                                              \
+      message = e.what();                                                  \
+    }                                                                      \
+  } while (0)
+
 // Parses a command line given as a list of words.
-bool Parse(std::vector<const char*> args, hotswap::LauncherOptions& options) {
-  return hotswap::ParseArgs(static_cast<int>(args.size()), args.data(),
-                            options);
+hotswap::LauncherOptions Parse(std::vector<const char*> args) {
+  return hotswap::ParseArgs(static_cast<int>(args.size()), args.data());
+}
+
+// Parses a command line expected to be rejected; returns the message.
+std::string UsageErrorOf(std::vector<const char*> args) {
+  std::string message;
+  EXPECT_THROW_MESSAGE(Parse(args), hotswap::UsageError, message);
+  return message;
 }
 
 // Fresh temporary directory, removed at the end of the test.
@@ -104,44 +125,41 @@ class ScopedChdir {
 // ---------- ParseArgs ----------
 
 TEST(ParseArgsProgramOnly) {
-  hotswap::LauncherOptions o;
-  EXPECT_TRUE(Parse({"hotswap", "./game"}, o));
+  const hotswap::LauncherOptions o = Parse({"hotswap", "./game"});
   EXPECT_EQ(o.program_index, 1);
   EXPECT_TRUE(o.compile_db.empty());
   EXPECT_TRUE(!o.verbose);
 }
 
 TEST(ParseArgsAllOptions) {
-  hotswap::LauncherOptions o;
-  EXPECT_TRUE(
-      Parse({"hotswap", "-v", "-p", "db.json", "--", "./game", "-x"}, o));
+  const hotswap::LauncherOptions o =
+      Parse({"hotswap", "-v", "-p", "db.json", "--", "./game", "-x"});
   EXPECT_TRUE(o.verbose);
   EXPECT_EQ(o.compile_db, "db.json");
   EXPECT_EQ(o.program_index, 5);
 }
 
 TEST(ParseArgsProgramArgumentsAreNotOptions) {
-  hotswap::LauncherOptions o;
-  EXPECT_TRUE(Parse({"hotswap", "./game", "-v", "-p", "x"}, o));
+  const hotswap::LauncherOptions o =
+      Parse({"hotswap", "./game", "-v", "-p", "x"});
   EXPECT_EQ(o.program_index, 1);
   EXPECT_TRUE(!o.verbose);
   EXPECT_TRUE(o.compile_db.empty());
 }
 
 TEST(ParseArgsDashDashAllowsProgramStartingWithDash) {
-  hotswap::LauncherOptions o;
-  EXPECT_TRUE(Parse({"hotswap", "--", "-weird-name"}, o));
+  const hotswap::LauncherOptions o = Parse({"hotswap", "--", "-weird-name"});
   EXPECT_EQ(o.program_index, 2);
 }
 
 TEST(ParseArgsRejectsInvalidCommandLines) {
-  hotswap::LauncherOptions o;
-  EXPECT_TRUE(!Parse({"hotswap"}, o));                   // no program
-  EXPECT_TRUE(!Parse({"hotswap", "--"}, o));             // no program
-  EXPECT_TRUE(!Parse({"hotswap", "-v"}, o));             // no program
-  EXPECT_TRUE(!Parse({"hotswap", "-p"}, o));             // -p without value
-  EXPECT_TRUE(!Parse({"hotswap", "-z", "./game"}, o));   // unknown option
-  EXPECT_TRUE(!Parse({"hotswap", "-p", "db.json"}, o));  // no program
+  EXPECT_EQ(UsageErrorOf({"hotswap"}), "aucun programme à lancer");
+  EXPECT_EQ(UsageErrorOf({"hotswap", "--"}), "aucun programme à lancer");
+  EXPECT_EQ(UsageErrorOf({"hotswap", "-v"}), "aucun programme à lancer");
+  EXPECT_EQ(UsageErrorOf({"hotswap", "-p"}), "-p attend un chemin");
+  EXPECT_EQ(UsageErrorOf({"hotswap", "-z", "./game"}), "option inconnue : -z");
+  EXPECT_EQ(UsageErrorOf({"hotswap", "-p", "db.json"}),
+            "aucun programme à lancer");
 }
 
 // ---------- FindCompileDb ----------
@@ -190,19 +208,14 @@ TEST(FindCompileDbReturnsEmptyWhenNothingIsFound) {
 
 // Parses `text`, expecting success.
 hotswap::Json ParseOk(const std::string& text) {
-  hotswap::Json root;
-  std::string error;
-  EXPECT_TRUE(hotswap::ParseJson(text, root, error));
-  EXPECT_EQ(error, "");
-  return root;
+  return hotswap::ParseJson(text);
 }
 
 // Parses `text`, expecting a failure; returns the error message.
 std::string ParseError(const std::string& text) {
-  hotswap::Json root;
-  std::string error;
-  EXPECT_TRUE(!hotswap::ParseJson(text, root, error));
-  return error;
+  std::string message;
+  EXPECT_THROW_MESSAGE(hotswap::ParseJson(text), hotswap::Error, message);
+  return message;
 }
 
 bool Contains(const std::string& text, const std::string& part) {
@@ -299,10 +312,8 @@ TEST(LoadCompileDbReadsBothCommandForms) {
     {"directory": "/no/file/field", "command": "cc -c c.c"},
     {"directory": "/empty", "file": "/abs/d.c", "command": ""}
   ])");
-  std::vector<hotswap::CompileCommand> db;
-  std::string error;
-  EXPECT_TRUE(
-      hotswap::LoadCompileDb((tmp.path() / "db.json").string(), db, error));
+  const std::vector<hotswap::CompileCommand> db =
+      hotswap::LoadCompileDb((tmp.path() / "db.json").string());
   EXPECT_EQ(db.size(), 2u);  // entries without a file or a command skipped
   if (db.size() == 2) {
     EXPECT_EQ(db[0].file, (tmp.path() / "src/a.c").string());  // made absolute
@@ -314,20 +325,19 @@ TEST(LoadCompileDbReadsBothCommandForms) {
 
 TEST(LoadCompileDbReportsErrors) {
   TempDir tmp;
-  std::vector<hotswap::CompileCommand> db;
   std::string error;
   const std::string missing = (tmp.path() / "missing.json").string();
-  EXPECT_TRUE(!hotswap::LoadCompileDb(missing, db, error));
+  EXPECT_THROW_MESSAGE(hotswap::LoadCompileDb(missing), hotswap::Error, error);
   EXPECT_EQ(error, "impossible d'ouvrir " + missing);
 
   tmp.Write("bad.json", "[{");
   const std::string bad = (tmp.path() / "bad.json").string();
-  EXPECT_TRUE(!hotswap::LoadCompileDb(bad, db, error));
+  EXPECT_THROW_MESSAGE(hotswap::LoadCompileDb(bad), hotswap::Error, error);
   EXPECT_TRUE(Contains(error, bad + " : JSON invalide"));
 
   tmp.Write("object.json", "{}");
   const std::string object = (tmp.path() / "object.json").string();
-  EXPECT_TRUE(!hotswap::LoadCompileDb(object, db, error));
+  EXPECT_THROW_MESSAGE(hotswap::LoadCompileDb(object), hotswap::Error, error);
   EXPECT_EQ(error, object + " : un tableau JSON est attendu");
 }
 
@@ -336,7 +346,12 @@ TEST(LoadCompileDbReportsErrors) {
 int main() {
   for (const TestCase& test : Registry()) {
     const int before = failures;
-    test.body();
+    try {
+      test.body();
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "  unexpected exception: %s\n", e.what());
+      ++failures;
+    }
     std::fprintf(stderr, "%s %s\n", failures == before ? "[ OK ]" : "[FAIL]",
                  test.name);
   }

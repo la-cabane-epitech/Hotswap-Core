@@ -3,36 +3,32 @@
 #include <cstdint>
 #include <utility>
 
+#include "hotswap/error.h"
+
 namespace hotswap {
 namespace {
 
-// Recursive-descent parser. The first error stops parsing: every method then
-// returns early, and error() tells what went wrong.
+// Recursive-descent parser. The first error throws: there is no partial
+// result to check.
 class Parser {
  public:
   explicit Parser(const std::string& text) : s_(text) {}
 
-  // Parses the whole text. Check error() afterwards.
+  // Parses the whole text.
   Json Parse() {
     Json v = Value();
     SkipWhitespace();
-    if (ok() && i_ != s_.size())
-      Fail("caractères en trop après la fin du document");
+    if (i_ != s_.size()) Fail("caractères en trop après la fin du document");
     return v;
   }
-
-  bool ok() const { return error_.empty(); }
-  const std::string& error() const { return error_; }
 
  private:
   const std::string& s_;
   size_t i_ = 0;
-  std::string error_;
 
-  void Fail(const std::string& what) {
-    if (ok())
-      error_ = "JSON invalide (position " + std::to_string(i_) + ") : " + what;
-    i_ = s_.size();  // nothing left to read: every loop stops
+  [[noreturn]] void Fail(const std::string& what) const {
+    throw Error("JSON invalide (position " + std::to_string(i_) +
+                ") : " + what);
   }
 
   void SkipWhitespace() {
@@ -41,23 +37,16 @@ class Parser {
       ++i_;
   }
 
-  // Next significant character, or '\0' at the end (after reporting it).
+  // Next significant character.
   char Peek() {
     SkipWhitespace();
-    if (i_ >= s_.size()) {
-      Fail("fin de fichier inattendue");
-      return '\0';
-    }
+    if (i_ >= s_.size()) Fail("fin de fichier inattendue");
     return s_[i_];
   }
 
-  bool Expect(char c) {
-    if (Peek() != c) {
-      Fail(std::string("'") + c + "' attendu");
-      return false;
-    }
+  void Expect(char c) {
+    if (Peek() != c) Fail(std::string("'") + c + "' attendu");
     ++i_;
-    return true;
   }
 
   Json Value() {
@@ -93,47 +82,34 @@ class Parser {
   }
 
   // Reads the 4 hex digits of a \u escape.
-  bool ReadHex4(uint32_t& cp) {
-    if (i_ + 4 > s_.size()) {
-      Fail("\\u incomplet");
-      return false;
-    }
-    cp = 0;
+  uint32_t ReadHex4() {
+    if (i_ + 4 > s_.size()) Fail("\\u incomplet");
+    uint32_t cp = 0;
     for (int k = 0; k < 4; ++k) {
       char h = s_[i_++];
       int digit = (h >= '0' && h <= '9')   ? h - '0'
                   : (h >= 'a' && h <= 'f') ? h - 'a' + 10
                   : (h >= 'A' && h <= 'F') ? h - 'A' + 10
                                            : -1;
-      if (digit < 0) {
-        Fail("\\u invalide");
-        return false;
-      }
+      if (digit < 0) Fail("\\u invalide");
       cp = cp * 16 + static_cast<uint32_t>(digit);
     }
-    return true;
+    return cp;
   }
 
   std::string String() {
     std::string out;
-    if (!Expect('"')) return out;
-    while (ok()) {
-      if (i_ >= s_.size()) {
-        Fail("chaîne non terminée");
-        break;
-      }
+    Expect('"');
+    while (true) {
+      if (i_ >= s_.size()) Fail("chaîne non terminée");
       char c = s_[i_++];
       if (c == '"') return out;
       if (c != '\\') {
         out += c;
         continue;
       }
-      if (i_ >= s_.size()) {
-        Fail("échappement incomplet");
-        break;
-      }
-      char e = s_[i_++];
-      switch (e) {
+      if (i_ >= s_.size()) Fail("échappement incomplet");
+      switch (s_[i_++]) {
         case '"':
           out += '"';
           break;
@@ -158,71 +134,55 @@ class Parser {
         case 't':
           out += '\t';
           break;
-        case 'u': {
-          uint32_t cp = 0;
-          if (ReadHex4(cp)) AppendUtf8(out, cp);
+        case 'u':
+          AppendUtf8(out, ReadHex4());
           break;
-        }
         default:
           Fail("échappement inconnu");
       }
     }
-    return out;
   }
 
   Json Array() {
     Json v;
     v.type = Json::Type::kArray;
-    if (!Expect('[')) return v;
+    Expect('[');
     if (Peek() == ']') {
       ++i_;
       return v;
     }
-    while (ok()) {
+    while (true) {
       v.arr.push_back(Value());
       char c = Peek();
-      if (!ok()) break;
       ++i_;
       if (c == ']') return v;
       if (c != ',') Fail("',' ou ']' attendu");
     }
-    return v;
   }
 
   Json Object() {
     Json v;
     v.type = Json::Type::kObject;
-    if (!Expect('{')) return v;
+    Expect('{');
     if (Peek() == '}') {
       ++i_;
       return v;
     }
-    while (ok()) {
+    while (true) {
       std::string key = String();
-      if (!Expect(':')) break;
+      Expect(':');
       v.obj.emplace_back(std::move(key), Value());
       char c = Peek();
-      if (!ok()) break;
       ++i_;
       if (c == '}') return v;
       if (c != ',') Fail("',' ou '}' attendu");
     }
-    return v;
   }
 };
 
 }  // namespace
 
-bool ParseJson(const std::string& text, Json& out, std::string& error) {
-  Parser parser(text);
-  out = parser.Parse();
-  if (!parser.ok()) {
-    error = parser.error();
-    return false;
-  }
-  return true;
-}
-
+Json ParseJson(const std::string& text) { return Parser(text).Parse(); }
 const Json* FindKey(const Json& object, const std::string& key) {
   for (const auto& kv : object.obj)
     if (kv.first == key) return &kv.second;

@@ -3,6 +3,11 @@
 // The Agent only orchestrates; each step is its own component:
 //   FileWatcher → Compiler → Linker → ReadSymbols + Loader → Patcher
 // It also measures how long each step takes and reports it.
+//
+// Exceptions never leave this file: a failed reload is logged and the
+// program keeps its old code, and the watcher thread, the library constructor
+// and hotswap_start() each catch everything, so the agent cannot crash the
+// program it is injected into.
 #include <unistd.h>
 
 #include <atomic>
@@ -15,6 +20,7 @@
 #include <vector>
 
 #include "hotswap/compile_db/compile_db.h"
+#include "hotswap/error.h"
 #include "hotswap/hotswap.h"
 #include "hotswap/patch/loader.h"
 #include "hotswap/patch/patcher.h"
@@ -50,7 +56,16 @@ class Agent {
 
   [[noreturn]] void Run() {
     while (true) {
-      for (const CompileCommand& cc : watcher_.Changed()) Reload(cc);
+      for (const CompileCommand& cc : watcher_.Changed()) {
+        try {
+          Reload(cc);
+        } catch (const std::exception& e) {
+          // Any failed step: nothing was written, the old code keeps running.
+          Log("%s : rechargement abandonné, le programme garde l'ancien "
+              "code.\n%s",
+              fs::path(cc.file).filename().c_str(), e.what());
+        }
+      }
       std::this_thread::sleep_for(FileWatcher::kPollInterval);
     }
   }
@@ -73,38 +88,22 @@ class Agent {
     const std::string obj = (work_dir_ / (stem + ".o")).string();
     const std::string lib =
         (work_dir_ / ("lib" + stem + platform::SharedLibSuffix())).string();
-    std::string error;
 
     // 1. Recompile the modified TU.
-    if (!compiler_.Compile(cc, obj, error)) {
-      Log("%s : erreur de compilation, le programme garde l'ancien code.\n%s",
-          name.c_str(), error.c_str());
-      return;
-    }
+    compiler_.Compile(cc, obj);
     const double compile_ms = MsSince(t0);
 
     // 2. Link it as a shared library.
     const auto t1 = Clock::now();
-    if (!linker_.Link(cc, obj, lib, error)) {
-      Log("%s : échec du link du patch.\n%s", name.c_str(), error.c_str());
-      return;
-    }
+    linker_.Link(cc, obj, lib);
     const double link_ms = MsSince(t1);
 
     // 3. Load it. The original addresses are recorded first, so the lookup
     //    can never land on the new version.
     const auto t2 = Clock::now();
-    ObjectSymbols symbols = ReadSymbols(obj, error);
-    if (!error.empty()) {
-      Log("%s : %s", name.c_str(), error.c_str());
-      return;
-    }
+    ObjectSymbols symbols = ReadSymbols(obj);
     patcher_.RecordOriginals(symbols.functions);
-    LoadedPatch patch = loader_.Load(lib, error);
-    if (!patch) {
-      Log("%s : %s", name.c_str(), error.c_str());
-      return;
-    }
+    LoadedPatch patch = loader_.Load(lib);
     const double load_ms = MsSince(t2);
 
     // 4. Redirect every previous version to the new one.
@@ -112,11 +111,7 @@ class Agent {
     std::vector<std::pair<std::string, uint8_t*>> entries;
     for (const std::string& sym : symbols.functions)
       entries.emplace_back(sym, patch.Find(sym));
-    Patcher::Result result;
-    if (!patcher_.Redirect(entries, result, error)) {
-      Log("%s : patch annulé : %s", name.c_str(), error.c_str());
-      return;
-    }
+    const Patcher::Result result = patcher_.Redirect(entries);
     const double patch_ms = MsSince(t3);
 
     Log("%s rechargé (v%d) : %zu fonction(s), %zu saut(s)%s | compile %.0f ms, "
@@ -157,39 +152,57 @@ void RestorePreloadEnv() {
   }
 }
 
-// Entry point shared by the C API and the automatic start.
-int Start(const char* compile_db) {
-  if (started.exchange(true)) return 0;
-  verbose = std::getenv("HOTSWAP_VERBOSE") != nullptr;
-
-  std::vector<CompileCommand> db;
-  std::string error;
-  if (!LoadCompileDb(compile_db, db, error)) {
-    Log("%s", error.c_str());
-    return -1;
+// Body of the watcher thread. Boundary: an exception escaping a thread would
+// call std::terminate() and kill the program.
+void RunAgent(Agent* agent) noexcept {
+  try {
+    agent->Run();
+  } catch (const std::exception& e) {
+    Log("hot reload arrêté : %s", e.what());
+  } catch (...) {
+    Log("%s", "hot reload arrêté : erreur inconnue");
   }
+}
+
+// Loads the database and starts the watcher thread.
+void Start(const char* compile_db) {
+  verbose = std::getenv("HOTSWAP_VERBOSE") != nullptr;
+  std::vector<CompileCommand> db = LoadCompileDb(compile_db);
 
   platform::Init();
   auto agent = std::make_unique<Agent>(std::move(db));
-  if (agent->file_count() == 0) {
-    Log("aucun fichier source à surveiller dans %s", compile_db);
-    return -1;
-  }
+  if (agent->file_count() == 0)
+    throw Error(std::string("aucun fichier source à surveiller dans ") +
+                compile_db);
   Log("surveillance de %zu fichier(s) source", agent->file_count());
   // The agent lives as long as the process: its thread is never joined.
-  std::thread([agent = agent.release()] { agent->Run(); }).detach();
-  return 0;
+  std::thread(RunAgent, agent.release()).detach();
+}
+
+// Entry point shared by the C API and the automatic start. Boundary: returns
+// -1 instead of letting an exception reach the program.
+int SafeStart(const char* compile_db) noexcept {
+  if (started.exchange(true)) return 0;
+  try {
+    Start(compile_db);
+    return 0;
+  } catch (const std::exception& e) {
+    Log("hot reload désactivé : %s", e.what());
+  } catch (...) {
+    Log("%s", "hot reload désactivé : erreur inconnue");
+  }
+  return -1;
 }
 
 // Runs when the injected library is loaded, before the program's main().
 __attribute__((constructor)) void AutoStart() {
   RestorePreloadEnv();
-  if (const char* db = std::getenv("HOTSWAP_COMPILE_DB")) Start(db);
+  if (const char* db = std::getenv("HOTSWAP_COMPILE_DB")) SafeStart(db);
 }
 
 }  // namespace
 }  // namespace hotswap
 
 extern "C" int hotswap_start(const char* compile_db) {
-  return hotswap::Start(compile_db);
+  return hotswap::SafeStart(compile_db);
 }

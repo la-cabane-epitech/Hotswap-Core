@@ -27,11 +27,11 @@ struct LauncherOptions {
  *
  * @param argc Number of arguments, as given to main().
  * @param argv Arguments, as given to main().
- * @param options Filled in on success.
- * @return false if the command line is invalid (unknown option, -p without a
- *         value, no program).
+ * @return The options.
+ * @throws UsageError if the command line is invalid (unknown option, -p
+ *         without a value, no program).
  */
-bool ParseArgs(int argc, const char* const* argv, LauncherOptions& options);
+LauncherOptions ParseArgs(int argc, const char* const* argv);
 
 /** @brief Prints the usage message to stderr. */
 void PrintUsage();

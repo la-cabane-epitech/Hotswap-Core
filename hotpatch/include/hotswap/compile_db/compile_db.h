@@ -20,12 +20,11 @@ struct CompileCommand {
 /**
  * @brief Loads `compile_commands.json`.
  * @param path Path of the file.
- * @param out Filled with the entries, with absolute source paths.
- * @param error Filled in if the file cannot be read or is malformed.
- * @return true on success.
+ * @return The entries, with absolute source paths. Entries without a file or
+ *         a command are skipped.
+ * @throws Error if the file cannot be read or is malformed.
  */
-bool LoadCompileDb(const std::string& path, std::vector<CompileCommand>& out,
-                   std::string& error);
+std::vector<CompileCommand> LoadCompileDb(const std::string& path);
 
 /**
  * @brief Splits a command line as CMake writes it in the `command` field.

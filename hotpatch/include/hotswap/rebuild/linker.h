@@ -31,11 +31,10 @@ class Linker {
    * @brief Links `object` into `library`.
    * @param cc Entry the object was compiled from (gives the driver and
    * directory).
-   * @param error Filled with the linker output on failure.
-   * @return true on success.
+   * @throws Error with the linker output if linking fails.
    */
-  bool Link(const CompileCommand& cc, const std::string& object,
-            const std::string& library, std::string& error) const;
+  void Link(const CompileCommand& cc, const std::string& object,
+            const std::string& library) const;
 };
 
 }  // namespace hotswap

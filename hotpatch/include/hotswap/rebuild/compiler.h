@@ -31,11 +31,9 @@ class Compiler {
 
   /**
    * @brief Compiles `cc` into `object`.
-   * @param error Filled with the compiler output on failure.
-   * @return true on success.
+   * @throws Error with the compiler output if compilation fails.
    */
-  bool Compile(const CompileCommand& cc, const std::string& object,
-               std::string& error) const;
+  void Compile(const CompileCommand& cc, const std::string& object) const;
 };
 
 }  // namespace hotswap

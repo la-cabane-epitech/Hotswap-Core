@@ -31,12 +31,11 @@ struct Json {
 /**
  * @brief Parses a whole JSON document.
  * @param text The document.
- * @param out Filled with the root value on success.
- * @param error On failure, the first error and its position, e.g.
- *        `JSON invalide (position 16) : fin de fichier inattendue`.
- * @return true on success.
+ * @return The root value.
+ * @throws Error on the first syntax error, with its position, e.g.
+ *         `JSON invalide (position 16) : fin de fichier inattendue`.
  */
-bool ParseJson(const std::string& text, Json& out, std::string& error);
+Json ParseJson(const std::string& text);
 
 /**
  * @brief Value of `key` in a JSON object.
