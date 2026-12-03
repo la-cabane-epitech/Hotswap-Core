@@ -72,9 +72,11 @@ One component per step; the `Agent` (`src/agent.cc`) only chains them and measur
 
 | Component | Files | Task |
 |---|---|---|
-| Launcher | `src/launcher.cc` | `hotswap` command: finds `compile_commands.json`, injects the agent, starts the program. |
+| Launcher | `src/launcher.cc` | `hotswap` command: chains the three components below, then `execvp`. |
+| Command line | `cli.h/.cc` | Reads `-p`, `-v`, `--` and finds where the program starts in `argv`. |
+| Injector | `injector.h/.cc` | Finds the agent next to the launcher, sets `LD_PRELOAD` / `DYLD_INSERT_LIBRARIES` and `HOTSWAP_*`. |
 | Agent | `src/agent.cc`, `include/hotswap/hotswap.h` | Starts inside the program, runs the watch → reload loop, logs timings. |
-| Compilation database | `compile_db.h/.cc` | Reads `compile_commands.json`. |
+| Compilation database | `compile_db.h/.cc` | Finds and reads `compile_commands.json`. |
 | FileWatcher | `file_watcher.h/.cc` | Detects saved sources (polling of the modification time). |
 | Compiler | `compiler.h/.cc` | Recompiles one TU with the original flags + `-fPIC`. |
 | Linker | `linker.h/.cc` | Links the object into a `.so` / `.dylib`. |
@@ -86,7 +88,7 @@ One component per step; the `Agent` (`src/agent.cc`) only chains them and measur
 | Process | `process.h/.cc` | Runs external commands (compiler, linker, `nm`). |
 | Log | `log.h` | `[hotswap] …` lines on stderr. |
 
-Headers are in `include/hotswap/`, sources in `src/`.
+Headers are in `include/hotswap/`, sources in `src/`. Every component except the agent's entry point and the launcher's `main()` is built into the `hotswap_core` static library, which the agent, the launcher and the unit tests link.
 
 ### Code style
 
@@ -141,6 +143,9 @@ ctest --test-dir hotpatch/build --output-on-failure     # macOS / native Linux
 hotpatch/tests/docker/test.sh linux/arm64               # Linux ARM64 in Docker
 hotpatch/tests/docker/test.sh linux/amd64               # Linux x86-64 in Docker
 ```
+
+`hotswap_unit` tests components on their own, without starting a process (`tests/unit/unit_tests.cc`):
+launcher options (`ParseArgs`) and `compile_commands.json` discovery (`FindCompileDb`).
 
 The e2e test runs the demo, modifies `game.c` twice while it runs, then checks that:
 - the new messages are printed;

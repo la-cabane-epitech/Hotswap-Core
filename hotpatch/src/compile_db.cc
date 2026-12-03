@@ -320,4 +320,21 @@ bool LoadCompileDb(const std::string& path, std::vector<CompileCommand>& out,
   return true;
 }
 
+std::string FindCompileDb(const std::string& program) {
+  std::error_code ec;
+  if (program.find('/') != std::string::npos) {
+    fs::path dir = fs::canonical(program, ec).parent_path();
+    for (int depth = 0; !ec && depth < 4 && !dir.empty();
+         ++depth, dir = dir.parent_path()) {
+      if (fs::exists(dir / "compile_commands.json", ec))
+        return (dir / "compile_commands.json").string();
+      if (dir == dir.root_path()) break;
+    }
+  }
+  for (const char* candidate :
+       {"compile_commands.json", "build/compile_commands.json"})
+    if (fs::exists(candidate, ec)) return candidate;
+  return {};
+}
+
 }  // namespace hotswap

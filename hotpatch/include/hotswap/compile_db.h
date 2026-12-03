@@ -34,6 +34,20 @@ bool LoadCompileDb(const std::string& path, std::vector<CompileCommand>& out,
  */
 std::vector<std::string> SplitCommand(const std::string& command);
 
+/**
+ * @brief Finds the `compile_commands.json` that goes with a program.
+ *
+ * CMake writes it at the root of the build directory, and the binary lives in
+ * that directory or a subdirectory. So, when `program` is a path, the
+ * directories above the binary are searched (up to 4 levels). Then
+ * `compile_commands.json` and `build/compile_commands.json` are tried,
+ * relative to the current directory.
+ *
+ * @param program The program as typed on the command line.
+ * @return Path of the file, or an empty string if none was found.
+ */
+std::string FindCompileDb(const std::string& program);
+
 }  // namespace hotswap
 
 #endif  // HOTSWAP_COMPILE_DB_H_
