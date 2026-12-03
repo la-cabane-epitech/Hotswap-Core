@@ -17,21 +17,48 @@ hotpatch/build/hotswap -p hotpatch/build/compile_commands.json -- hotpatch/build
 
 While the demo is running, edit `hotpatch/tests/demo/game.c` (the message or the points) and save.
 
-## Preparing your own project
+## Using hotswap on your project
 
-No code change is needed, only flags in `CMakeLists.txt`:
+Hotswap needs **no change to your code**: only compiler flags, and a `compile_commands.json` so the
+agent knows how each file was compiled.
+
+### 1. Build hotswap (once)
+
+```bash
+cmake -S hotpatch -B hotpatch/build -DHOTSWAP_BUILD_DEMO=OFF
+cmake --build hotpatch/build
+```
+
+This produces two files that must **stay in the same directory**: the `hotswap` launcher and the agent
+it injects, `libhotswap_agent.dylib` (macOS) or `libhotswap_agent.so` (Linux). To call `hotswap` from
+anywhere, add that directory to your `PATH` or create an alias:
+
+```bash
+alias hotswap="$PWD/hotpatch/build/hotswap"
+```
+
+### 2. Prepare the project
+
+Every file you want to hot patch must be compiled with:
+
+| Flag | Why |
+|---|---|
+| `-fpatchable-function-entry=16` (x86-64) or `=4` (ARM64) | Reserves 16 bytes of NOPs at the entry of every function: that is where the jump to the new version is written. |
+| `-O0` (or `-Og`), no LTO | Keeps every function as a real function with its own entry (no inlining). |
+| `-g` (recommended) | Readable stack traces when debugging. |
+| Linux only: link the executable with `-rdynamic` | Exports the executable's symbols so the patch can use its functions and globals. |
+| `CMAKE_EXPORT_COMPILE_COMMANDS=ON` | Writes `compile_commands.json`, which the agent reads to recompile a file with exactly the same flags. |
+
+**Option A: one line in `CMakeLists.txt`.** The provided module sets all of the above for a target:
 
 ```cmake
 include(path/to/hotpatch/cmake/Hotswap.cmake)
-hotswap_prepare_target(my_program)
+hotswap_prepare_target(my_program)   # repeat for each target of the project (libraries included)
 ```
 
-Then run `hotswap -p build/compile_commands.json -- ./build/my_program`.
-
-### Without touching the project's CMakeLists
-
-Everything can be passed on the command line, in a separate build directory. Example tested on a C++20 R-Type
-(raylib + asio through Conan, ~5,800 lines, client + server + shared network library):
+**Option B: without touching the project's CMakeLists.** Pass the flags on the command line, in a separate
+build directory. Example tested on a C++20 R-Type (raylib + asio through Conan, ~5,800 lines, client +
+server + shared network library):
 
 ```bash
 conan install . --build=missing -s build_type=Release -c tools.cmake.cmake_layout:build_folder=build-hotswap
@@ -41,15 +68,85 @@ cmake -S . -B build-hotswap \
   -DCMAKE_CXX_FLAGS="-fpatchable-function-entry=4" \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build-hotswap -j 8
-hotswap -p build-hotswap/compile_commands.json -- build-hotswap/Src/Server/rtype_server
 ```
 
-| Option | Why |
+`CMAKE_CXX_FLAGS_RELEASE="-O0 -g"` keeps the `Release` build type the Conan dependencies expect, but
+without optimization. Use `=16` instead of `=4` on x86-64, and add `-DCMAKE_EXE_LINKER_FLAGS=-rdynamic` on Linux.
+
+**Other build systems** (Make, Meson…): add the flags above to `CFLAGS` / `CXXFLAGS` and generate
+`compile_commands.json` with your build system or with a tool such as [Bear](https://github.com/rizsotto/Bear)
+(`bear -- make`). Not tested yet.
+
+### 3. Run the program through hotswap
+
+```bash
+hotswap [-p compile_commands.json] [-v] [--] program [program arguments...]
+```
+
+| Option | Meaning |
 |---|---|
-| `-fpatchable-function-entry=4` | ARM64 (Apple Silicon Mac). On x86-64, use `=16`. |
-| `CMAKE_CXX_FLAGS_RELEASE="-O0 -g"` | Keeps the `Release` build type the Conan dependencies expect, but without optimization: every function keeps its entry. |
-| `CMAKE_EXPORT_COMPILE_COMMANDS=ON` | The agent reads the compile commands from it. |
-| Linux only: `-DCMAKE_EXE_LINKER_FLAGS=-rdynamic` | Exports the executable's symbols so the patch can find them. Not needed on macOS. |
+| `-p <file>` | Compilation database to use. Without it, `hotswap` looks next to the program and up to 4 directories above it (CMake writes it at the root of the build directory), then in `./` and `./build/`. |
+| `-v` | Detailed log: also lists the functions that cannot be patched. |
+| `--` | End of hotswap's options. Needed only if the program's name starts with `-`. Everything after the program belongs to the program. |
+
+Examples:
+
+```bash
+hotswap ./build/my_program                                # database found automatically
+hotswap -p build-hotswap/compile_commands.json -- build-hotswap/Src/Server/rtype_server 4242
+```
+
+The launcher replaces itself with the program (`execvp`): there is a single process, with the same PID,
+standard input and output. It exits with `2` if its command line is invalid and `1` if it cannot start
+the program.
+
+### 4. Edit, save, watch
+
+While the program runs, edit a `.c` / `.cc` / `.cpp` file of the project and save it. Lines starting with
+`[hotswap]` appear on the program's standard error:
+
+```
+[hotswap] surveillance de 3 fichier(s) source
+[hotswap] game.c rechargé (v1) : 1 fonction(s), 1 saut(s) | compile 41 ms, link 33 ms, chargement 218.7 ms, patch 0.13 ms, total 293 ms
+```
+
+- Each function of the saved file uses the new code **from its next call**. A function that is running
+  and never returns (a `main()` holding the game loop) keeps its old code: put the logic in functions it
+  calls every frame (`Update()`, `Draw()`…).
+- If the file does not compile, the error is printed and the program **keeps running the old code**.
+  Fix the file and save again.
+- Changing a header, a template, an inline function or the layout of a struct is not supported yet: see
+  [Current limitations](#current-limitations).
+
+### Troubleshooting
+
+| Message or symptom | Cause | Fix |
+|---|---|---|
+| `hotswap : compile_commands.json introuvable…` | No database next to the program or in the current directory. | Configure with `CMAKE_EXPORT_COMPILE_COMMANDS=ON`, or pass `-p`. |
+| `hotswap : agent introuvable : …` | The launcher was copied without the agent library. | Keep `hotswap` and `libhotswap_agent.*` in the same directory (use an alias or `PATH`, not a copy). |
+| `hotswap : option inconnue : …` | An option of the program was put before it. | Put hotswap's options first, then the program and its arguments, or use `--`. |
+| `<file> : rechargement abandonné, le programme garde l'ancien code.` | Compilation, link or load failed (the reason follows). | Fix the file and save again; nothing was changed in the program. |
+| `rechargé … (certaines ignorées)`, or with `-v`: `<function> ignorée : pas de zone réservée…` | That code was built without `-fpatchable-function-entry`: the reload succeeds but those functions keep their old code. | Rebuild the project with the flags of step 2. |
+| `ATTENTION, ces variables repartent de leur valeur initiale…` | The saved file defines `static` variables (or globals, on macOS): the new code gets its own copy. | Expected for now; keep long-lived state in another file. See [Current limitations](#current-limitations). |
+| `dlopen a échoué : … undefined symbol` (Linux) | The executable does not export its symbols. | Link it with `-rdynamic` (`ENABLE_EXPORTS ON`, set by `hotswap_prepare_target`). |
+| Saving changes nothing, no `[hotswap]` line | The file is not in `compile_commands.json` (a header, or a file of another build directory). | Check that `-p` points to the build the program comes from. |
+| No `[hotswap]` line at all (macOS) | The agent was not injected: macOS removes `DYLD_INSERT_LIBRARIES` for system binaries (SIP), so also through a shell script, and refuses it for binaries with the hardened runtime. | Start the program binary itself through `hotswap`, not a wrapper script, and do not sign it with the hardened runtime. |
+
+### Linking the agent yourself (optional)
+
+If injection is not possible, link `libhotswap_agent` into the program and start it from the code, with
+the C API of [`include/hotswap/hotswap.h`](include/hotswap/hotswap.h):
+
+```c
+#include "hotswap/hotswap.h"
+
+int main(void) {
+  hotswap_start("build/compile_commands.json");  /* 0 on success, -1 otherwise */
+  /* ... */
+}
+```
+
+This is the only mode that changes the program's code; the launcher above remains the recommended way.
 
 ## How it works
 
