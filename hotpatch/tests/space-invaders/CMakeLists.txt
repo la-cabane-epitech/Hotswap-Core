@@ -2,9 +2,11 @@
 # (https://github.com/educ8s/CPP-Space-Invaders-Game-with-raylib), SANS modifier le jeu :
 # on compile ses sources telles quelles, avec les flags Hotswap.
 #
-#   cmake -S hotpatch/examples/space-invaders -B build-spaceinvaders -DGAME_DIR=/chemin/vers/le/jeu
-#   cmake --build build-spaceinvaders
-#   cd /chemin/vers/le/jeu && hotswap -p <build-spaceinvaders>/compile_commands.json -- <build-spaceinvaders>/space_invaders
+# Test manuel (pas lancé par la CI : il faut le jeu et raylib). Le build reste
+# dans ce dossier, ignoré par git :
+#   cmake -S hotpatch/tests/space-invaders -B hotpatch/tests/space-invaders/build -DGAME_DIR=/chemin/vers/le/jeu
+#   cmake --build hotpatch/tests/space-invaders/build
+#   cd /chemin/vers/le/jeu && hotswap -p <build>/compile_commands.json -- <build>/space_invaders
 cmake_minimum_required(VERSION 3.16)
 project(space_invaders_hotswap LANGUAGES CXX)
 
