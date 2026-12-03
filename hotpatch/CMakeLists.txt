@@ -17,6 +17,7 @@ add_library(hotswap_core STATIC
     src/compiler.cc
     src/file_watcher.cc
     src/injector.cc
+    src/json.cc
     src/jump.cc
     src/linker.cc
     src/loader.cc

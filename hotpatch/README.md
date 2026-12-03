@@ -76,7 +76,8 @@ One component per step; the `Agent` (`src/agent.cc`) only chains them and measur
 | Command line | `cli.h/.cc` | Reads `-p`, `-v`, `--` and finds where the program starts in `argv`. |
 | Injector | `injector.h/.cc` | Finds the agent next to the launcher, sets `LD_PRELOAD` / `DYLD_INSERT_LIBRARIES` and `HOTSWAP_*`. |
 | Agent | `src/agent.cc`, `include/hotswap/hotswap.h` | Starts inside the program, runs the watch → reload loop, logs timings. |
-| Compilation database | `compile_db.h/.cc` | Finds and reads `compile_commands.json`. |
+| Compilation database | `compile_db.h/.cc` | Finds and loads `compile_commands.json`, splits `command` strings into arguments. |
+| JSON reader | `json.h/.cc` | Minimal JSON parser (no dependency, no exceptions) used by `compile_db`. |
 | FileWatcher | `file_watcher.h/.cc` | Detects saved sources (polling of the modification time). |
 | Compiler | `compiler.h/.cc` | Recompiles one TU with the original flags + `-fPIC`. |
 | Linker | `linker.h/.cc` | Links the object into a `.so` / `.dylib`. |
@@ -145,7 +146,9 @@ hotpatch/tests/docker/test.sh linux/amd64               # Linux x86-64 in Docker
 ```
 
 `hotswap_unit` tests components on their own, without starting a process (`tests/unit/unit_tests.cc`):
-launcher options (`ParseArgs`) and `compile_commands.json` discovery (`FindCompileDb`).
+launcher options (`ParseArgs`), the JSON reader (`ParseJson`, including its error messages),
+command splitting (`SplitCommand`), and `compile_commands.json` discovery and loading
+(`FindCompileDb`, `LoadCompileDb`).
 
 The e2e test runs the demo, modifies `game.c` twice while it runs, then checks that:
 - the new messages are printed;
