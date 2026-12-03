@@ -8,6 +8,7 @@ jobs:
   build:
     # The team develops on both: a macOS-only regression must not wait for the
     # one developer on macOS to stumble on it, and the same goes for Linux.
+    # ubuntu-latest is x86-64, macos-latest is ARM64 (Apple Silicon).
     strategy:
       fail-fast: false
       matrix:
@@ -19,8 +20,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build project
-        run: ./build.sh
+      - name: Configure
+        run: cmake -S hotpatch -B hotpatch/build -DCMAKE_BUILD_TYPE=Debug
 
+      - name: Build
+        run: cmake --build hotpatch/build -j 4
+
+      # e2e test: patches the demo twice while it runs and checks that the
+      # state survives (see hotpatch/tests/e2e.sh).
       - name: Run tests
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir hotpatch/build --output-on-failure

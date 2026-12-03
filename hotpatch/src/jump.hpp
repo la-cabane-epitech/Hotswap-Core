@@ -26,6 +26,8 @@ constexpr size_t kPatchRoom = 16;
  *   `ldr x16, #8 ; br x16 ; .quad cible` (16 octets).
  *
  * @param out Tampon d'au moins kPatchRoom octets.
+ * @param from Adresse où le saut sera écrit.
+ * @param to Adresse de destination (la nouvelle version de la fonction).
  * @return Nombre d'octets écrits dans `out`.
  */
 size_t encode_jump(uint8_t *out, uintptr_t from, uintptr_t to);

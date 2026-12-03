@@ -1,5 +1,6 @@
 # Build
 build/
+build-*/
 cmake-build-*/
 
 # Binaires & artefacts
@@ -8,13 +9,6 @@ cmake-build-*/
 *.dylib
 *.dll
 a.out
-# Anchored to the root: without the leading "/", the "FileWatcher" pattern also
-# ignores the src/filewatcher/ directory (git has core.ignorecase=true on macOS).
-/main
-/FileWatcher
-
-# Pipeline runtime artifacts: active library, candidate and logs.
-/.hotswap/
 
 # Conan
 conan_toolchain.cmake
@@ -24,5 +18,6 @@ CMakeUserPresets.json
 
 # macOS
 .DS_Store
+
 # Doxygen generated output
 /Document/
