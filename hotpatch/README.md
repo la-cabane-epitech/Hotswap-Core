@@ -66,6 +66,28 @@ save → recompile the TU (same flags) → link as .so/.dylib → dlopen → jum
 | Redirecting | `-fpatchable-function-entry` reserves 16 bytes of NOPs at the entry of every function. A jump to the new version is written there, in the executable **and** in every previous patch (no trampoline chain). |
 | Safe point | The other threads are paused while writing. If one of them is in the middle of an area to rewrite, the attempt is retried 1 ms later. |
 
+### Code layout
+
+One component per step; the `Agent` (`src/agent.cpp`) only chains them and measures each step.
+
+| Component | Files | Task |
+|---|---|---|
+| Launcher | `src/launcher.cpp` | `hotswap` command: finds `compile_commands.json`, injects the agent, starts the program. |
+| Agent | `src/agent.cpp`, `include/hotswap/hotswap.h` | Starts inside the program, runs the watch → reload loop, logs timings. |
+| Compilation database | `compile_db.hpp/.cpp` | Reads `compile_commands.json`. |
+| FileWatcher | `file_watcher.hpp/.cpp` | Detects saved sources (polling of the modification time). |
+| Compiler | `compiler.hpp/.cpp` | Recompiles one TU with the original flags + `-fPIC`. |
+| Linker | `linker.hpp/.cpp` | Links the object into a `.so` / `.dylib`. |
+| Symbols | `symbols.hpp/.cpp` | Lists the functions and variables of the object (`nm`). |
+| Loader | `loader.hpp/.cpp` | Loads the patch (`dlopen`) and finds its functions (`dlsym`). |
+| Patcher | `patcher.hpp/.cpp` | Keeps every version of each function, writes the jumps. |
+| Jump encoding | `jump.hpp/.cpp` | x86-64 / ARM64 jump bytes, finds the NOP area. |
+| Platform | `platform.hpp`, `platform_linux.cpp`, `platform_macos.cpp` | Pausing threads, writing into code, OS specifics. |
+| Process | `process.hpp/.cpp` | Runs external commands (compiler, linker, `nm`). |
+| Log | `log.hpp` | `[hotswap] …` lines on stderr. |
+
+Headers are in `include/hotswap/`, sources in `src/`.
+
 What depends on the platform:
 
 | | Linux | macOS |

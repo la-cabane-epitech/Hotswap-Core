@@ -13,6 +13,12 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Hotswap.cmake)
 add_library(hotswap_agent SHARED
     src/agent.cpp
     src/compile_db.cpp
+    src/file_watcher.cpp
+    src/compiler.cpp
+    src/linker.cpp
+    src/symbols.cpp
+    src/loader.cpp
+    src/patcher.cpp
     src/jump.cpp
     src/process.cpp
     src/platform_linux.cpp
