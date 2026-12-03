@@ -14,9 +14,9 @@
 #include <string>
 #include <vector>
 
-#include "hotswap/cli.h"
-#include "hotswap/compile_db.h"
-#include "hotswap/json.h"
+#include "hotswap/compile_db/compile_db.h"
+#include "hotswap/compile_db/json.h"
+#include "hotswap/launcher/cli.h"
 
 namespace fs = std::filesystem;
 

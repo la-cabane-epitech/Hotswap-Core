@@ -12,20 +12,20 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Hotswap.cmake)
 # Every component, shared by the agent, the launcher and the unit tests.
 # Position independent because it is linked into the agent's shared library.
 add_library(hotswap_core STATIC
-    src/cli.cc
-    src/compile_db.cc
-    src/compiler.cc
-    src/file_watcher.cc
-    src/injector.cc
-    src/json.cc
-    src/jump.cc
-    src/linker.cc
-    src/loader.cc
-    src/patcher.cc
-    src/platform_linux.cc
-    src/platform_macos.cc
-    src/process.cc
-    src/symbols.cc
+    src/compile_db/compile_db.cc
+    src/compile_db/json.cc
+    src/launcher/cli.cc
+    src/launcher/injector.cc
+    src/patch/jump.cc
+    src/patch/loader.cc
+    src/patch/patcher.cc
+    src/patch/symbols.cc
+    src/platform/platform_linux.cc
+    src/platform/platform_macos.cc
+    src/platform/process.cc
+    src/rebuild/compiler.cc
+    src/rebuild/file_watcher.cc
+    src/rebuild/linker.cc
 )
 set_target_properties(hotswap_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(hotswap_core PUBLIC include)
@@ -37,12 +37,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 # Agent injected into the target program.
-add_library(hotswap_agent SHARED src/agent.cc)
+add_library(hotswap_agent SHARED src/agent/agent.cc)
 target_compile_options(hotswap_agent PRIVATE -Wall -Wextra)
 target_link_libraries(hotswap_agent PRIVATE hotswap_core)
 
 # Launcher: hotswap -- program
-add_executable(hotswap src/launcher.cc)
+add_executable(hotswap src/launcher/launcher.cc)
 target_compile_options(hotswap PRIVATE -Wall -Wextra)
 target_link_libraries(hotswap PRIVATE hotswap_core)
 add_dependencies(hotswap hotswap_agent)

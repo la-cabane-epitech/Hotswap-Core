@@ -68,28 +68,30 @@ save → recompile the TU (same flags) → link as .so/.dylib → dlopen → jum
 
 ### Code layout
 
-One component per step; the `Agent` (`src/agent.cc`) only chains them and measures each step.
+One component per step; the `Agent` (`src/agent/agent.cc`) only chains them and measures each step.
+Components are grouped by stage, with the same folders in `src/` (sources) and `include/hotswap/` (headers):
 
-| Component | Files | Task |
-|---|---|---|
-| Launcher | `src/launcher.cc` | `hotswap` command: chains the three components below, then `execvp`. |
-| Command line | `cli.h/.cc` | Reads `-p`, `-v`, `--` and finds where the program starts in `argv`. |
-| Injector | `injector.h/.cc` | Finds the agent next to the launcher, sets `LD_PRELOAD` / `DYLD_INSERT_LIBRARIES` and `HOTSWAP_*`. |
-| Agent | `src/agent.cc`, `include/hotswap/hotswap.h` | Starts inside the program, runs the watch → reload loop, logs timings. |
-| Compilation database | `compile_db.h/.cc` | Finds and loads `compile_commands.json`, splits `command` strings into arguments. |
-| JSON reader | `json.h/.cc` | Minimal JSON parser (no dependency, no exceptions) used by `compile_db`. |
-| FileWatcher | `file_watcher.h/.cc` | Detects saved sources (polling of the modification time). |
-| Compiler | `compiler.h/.cc` | Recompiles one TU with the original flags + `-fPIC`. |
-| Linker | `linker.h/.cc` | Links the object into a `.so` / `.dylib`. |
-| Symbols | `symbols.h/.cc` | Lists the functions and variables of the object (`nm`). |
-| Loader | `loader.h/.cc` | Loads the patch (`dlopen`) and finds its functions (`dlsym`). |
-| Patcher | `patcher.h/.cc` | Keeps every version of each function, writes the jumps. |
-| Jump encoding | `jump.h/.cc` | x86-64 / ARM64 jump bytes, finds the NOP area. |
-| Platform | `platform.h`, `platform_linux.cc`, `platform_macos.cc` | Pausing threads, writing into code, OS specifics. |
-| Process | `process.h/.cc` | Runs external commands (compiler, linker, `nm`). |
-| Log | `log.h` | `[hotswap] …` lines on stderr. |
+| Folder | Component | Files | Task |
+|---|---|---|---|
+| `launcher/` | Launcher | `launcher.cc` | `hotswap` command: chains the two components below and `FindCompileDb`, then `execvp`. |
+| | Command line | `cli.h/.cc` | Reads `-p`, `-v`, `--` and finds where the program starts in `argv`. |
+| | Injector | `injector.h/.cc` | Finds the agent next to the launcher, sets `LD_PRELOAD` / `DYLD_INSERT_LIBRARIES` and `HOTSWAP_*`. |
+| `agent/` | Agent | `agent.cc`, `include/hotswap/hotswap.h` | Starts inside the program, runs the watch → reload loop, logs timings. |
+| `compile_db/` | Compilation database | `compile_db.h/.cc` | Finds and loads `compile_commands.json`, splits `command` strings into arguments. |
+| | JSON reader | `json.h/.cc` | Minimal JSON parser (no dependency, no exceptions) used by `compile_db`. |
+| `rebuild/` | FileWatcher | `file_watcher.h/.cc` | Detects saved sources (polling of the modification time). |
+| | Compiler | `compiler.h/.cc` | Recompiles one TU with the original flags + `-fPIC`. |
+| | Linker | `linker.h/.cc` | Links the object into a `.so` / `.dylib`. |
+| `patch/` | Symbols | `symbols.h/.cc` | Lists the functions and variables of the object (`nm`). |
+| | Loader | `loader.h/.cc` | Loads the patch (`dlopen`) and finds its functions (`dlsym`). |
+| | Patcher | `patcher.h/.cc` | Keeps every version of each function, writes the jumps. |
+| | Jump encoding | `jump.h/.cc` | x86-64 / ARM64 jump bytes, finds the NOP area. |
+| `platform/` | Platform | `platform.h`, `platform_linux.cc`, `platform_macos.cc` | Pausing threads, writing into code, OS specifics. |
+| | Process | `process.h/.cc` | Runs external commands (compiler, linker, `nm`). |
+| | Log | `log.h` | `[hotswap] …` lines on stderr. |
 
-Headers are in `include/hotswap/`, sources in `src/`. Every component except the agent's entry point and the launcher's `main()` is built into the `hotswap_core` static library, which the agent, the launcher and the unit tests link.
+Includes name the folder: `#include "hotswap/patch/jump.h"`. Only the public C API, `hotswap/hotswap.h`, is at the top level.
+Every component except the agent's entry point and the launcher's `main()` is built into the `hotswap_core` static library, which the agent, the launcher and the unit tests link.
 
 ### Code style
 
@@ -99,7 +101,7 @@ The code follows the [Google C++ Style Guide](https://google.github.io/styleguid
 Formatting is defined by `.clang-format` at the repository root:
 
 ```bash
-clang-format -i hotpatch/src/*.cc hotpatch/include/hotswap/*.h
+find hotpatch/src hotpatch/include hotpatch/tests/unit -name '*.cc' -o -name '*.h' | xargs clang-format -i
 ```
 
 The C API (`hotswap_start`) keeps its C-style name: it is the stable entry point for C programs.
