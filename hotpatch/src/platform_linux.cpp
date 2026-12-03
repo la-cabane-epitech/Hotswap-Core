@@ -10,7 +10,7 @@
 #define _GNU_SOURCE
 #endif
 
-#include "platform.hpp"
+#include "hotswap/platform.hpp"
 
 #include <atomic>
 #include <cerrno>

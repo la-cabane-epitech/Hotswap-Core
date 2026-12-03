@@ -18,7 +18,7 @@ add_library(hotswap_agent SHARED
     src/platform_linux.cpp
     src/platform_macos.cpp
 )
-target_include_directories(hotswap_agent PUBLIC include PRIVATE src)
+target_include_directories(hotswap_agent PUBLIC include)
 target_compile_options(hotswap_agent PRIVATE -Wall -Wextra)
 target_link_libraries(hotswap_agent PRIVATE ${CMAKE_DL_LIBS})
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

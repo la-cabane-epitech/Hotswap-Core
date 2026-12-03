@@ -6,10 +6,10 @@
 // ses anciennes versions (exécutable + patchs précédents) vers la nouvelle.
 #include "hotswap/hotswap.h"
 
-#include "compile_db.hpp"
-#include "jump.hpp"
-#include "platform.hpp"
-#include "process.hpp"
+#include "hotswap/compile_db.hpp"
+#include "hotswap/jump.hpp"
+#include "hotswap/platform.hpp"
+#include "hotswap/process.hpp"
 
 #include <atomic>
 #include <chrono>

@@ -10,7 +10,7 @@
 // ni sur un binaire protégé par SIP (DYLD_INSERT_LIBRARIES y est ignoré).
 #if defined(__APPLE__)
 
-#include "platform.hpp"
+#include "hotswap/platform.hpp"
 
 #include <chrono>
 #include <cstring>
