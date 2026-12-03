@@ -18,7 +18,7 @@ INPUT                  = hotpatch/README.md \
                          hotpatch/include \
                          hotpatch/src
 RECURSIVE              = YES
-FILE_PATTERNS          = *.h *.hpp *.cpp *.md
+FILE_PATTERNS          = *.h *.cc *.md
 
 # --- Exclusions ---
 EXCLUDE_PATTERNS       = */build/* */build-*/*

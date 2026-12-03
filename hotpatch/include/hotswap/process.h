@@ -1,8 +1,9 @@
 /**
- * @file process.hpp
+ * @file process.h
  * @brief Running external commands (compiler, linker, nm).
  */
-#pragma once
+#ifndef HOTSWAP_PROCESS_H_
+#define HOTSWAP_PROCESS_H_
 
 #include <string>
 #include <vector>
@@ -11,8 +12,9 @@ namespace hotswap {
 
 /** @brief Result of a command. */
 struct RunResult {
-    int exit_code = -1;  ///< Exit code, or -1 if the process could not be started.
-    std::string output;  ///< stdout and stderr interleaved.
+  int exit_code =
+      -1;  ///< Exit code, or -1 if the process could not be started.
+  std::string output;  ///< stdout and stderr interleaved.
 };
 
 /**
@@ -20,6 +22,9 @@ struct RunResult {
  * @param argv Command and arguments (argv[0] is looked up in PATH).
  * @param cwd Working directory; empty to keep the current one.
  */
-RunResult run_command(const std::vector<std::string> &argv, const std::string &cwd);
+RunResult RunCommand(const std::vector<std::string>& argv,
+                     const std::string& cwd);
 
-} // namespace hotswap
+}  // namespace hotswap
+
+#endif  // HOTSWAP_PROCESS_H_

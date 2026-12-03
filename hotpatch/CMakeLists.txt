@@ -11,18 +11,18 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Hotswap.cmake)
 
 # Agent injected into the target program.
 add_library(hotswap_agent SHARED
-    src/agent.cpp
-    src/compile_db.cpp
-    src/file_watcher.cpp
-    src/compiler.cpp
-    src/linker.cpp
-    src/symbols.cpp
-    src/loader.cpp
-    src/patcher.cpp
-    src/jump.cpp
-    src/process.cpp
-    src/platform_linux.cpp
-    src/platform_macos.cpp
+    src/agent.cc
+    src/compile_db.cc
+    src/file_watcher.cc
+    src/compiler.cc
+    src/linker.cc
+    src/symbols.cc
+    src/loader.cc
+    src/patcher.cc
+    src/jump.cc
+    src/process.cc
+    src/platform_linux.cc
+    src/platform_macos.cc
 )
 target_include_directories(hotswap_agent PUBLIC include)
 target_compile_options(hotswap_agent PRIVATE -Wall -Wextra)
@@ -33,7 +33,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 # Launcher: hotswap -- program
-add_executable(hotswap src/launcher.cpp)
+add_executable(hotswap src/launcher.cc)
 target_compile_options(hotswap PRIVATE -Wall -Wextra)
 add_dependencies(hotswap hotswap_agent)
 

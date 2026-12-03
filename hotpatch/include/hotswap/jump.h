@@ -1,13 +1,15 @@
 /**
- * @file jump.hpp
- * @brief Encoding of the jump written at the entry of an old function (x86-64 and ARM64).
+ * @file jump.h
+ * @brief Encoding of the jump written at the entry of an old function (x86-64
+ * and ARM64).
  *
  * The target program is compiled with `-fpatchable-function-entry`, which
  * reserves NOPs at the entry of every function: 16 bytes on x86-64 (N=16) and
  * 4 instructions of 4 bytes on ARM64 (N=4). The jump always fits in that area,
  * so no useful instruction is ever overwritten.
  */
-#pragma once
+#ifndef HOTSWAP_JUMP_H_
+#define HOTSWAP_JUMP_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +32,7 @@ constexpr size_t kPatchRoom = 16;
  * @param to Destination address (the new version of the function).
  * @return Number of bytes written to `out`.
  */
-size_t encode_jump(uint8_t *out, uintptr_t from, uintptr_t to);
+size_t EncodeJump(uint8_t* out, uintptr_t from, uintptr_t to);
 
 /**
  * @brief Finds the NOP area reserved at the entry of a function.
@@ -40,6 +42,8 @@ size_t encode_jump(uint8_t *out, uintptr_t from, uintptr_t to);
  * @return Offset from `entry` where the jump must be written, or -1 if the
  *         function was not compiled with `-fpatchable-function-entry`.
  */
-long find_patch_room(const uint8_t *entry);
+int64_t FindPatchRoom(const uint8_t* entry);
 
-} // namespace hotswap
+}  // namespace hotswap
+
+#endif  // HOTSWAP_JUMP_H_

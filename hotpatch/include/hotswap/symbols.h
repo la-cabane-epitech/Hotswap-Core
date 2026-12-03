@@ -1,8 +1,9 @@
 /**
- * @file symbols.hpp
+ * @file symbols.h
  * @brief Reads the symbol table of a recompiled object file.
  */
-#pragma once
+#ifndef HOTSWAP_SYMBOLS_H_
+#define HOTSWAP_SYMBOLS_H_
 
 #include <string>
 #include <vector>
@@ -11,8 +12,10 @@ namespace hotswap {
 
 /** @brief What a recompiled object contains. */
 struct ObjectSymbols {
-    std::vector<std::string> functions;   ///< Global non-weak functions: to redirect.
-    std::vector<std::string> fresh_state; ///< Variables the patch gets its own fresh copy of (demangled).
+  std::vector<std::string>
+      functions;  ///< Global non-weak functions: to redirect.
+  std::vector<std::string> fresh_state;  ///< Variables the patch gets its own
+                                         ///< fresh copy of (demangled).
 };
 
 /**
@@ -25,9 +28,11 @@ struct ObjectSymbols {
  *
  * @param error Filled in if `nm` fails.
  */
-ObjectSymbols read_symbols(const std::string &object, std::string &error);
+ObjectSymbols ReadSymbols(const std::string& object, std::string& error);
 
 /** @brief Demangles a C++ name; returns it unchanged if it is not mangled. */
-std::string demangle(const std::string &name);
+std::string Demangle(const std::string& name);
 
-} // namespace hotswap
+}  // namespace hotswap
+
+#endif  // HOTSWAP_SYMBOLS_H_

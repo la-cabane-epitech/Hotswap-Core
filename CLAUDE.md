@@ -80,4 +80,5 @@ Target architecture (for the Lucidchart diagram):
 - Never reuse code from jet-live, Hot++ or KlemenPl/HotPP. Their techniques can be explained, and any inspiration must be cited in the technology watch.
 - When research or an experiment is done, propose the matching technology watch entry (reference, URL, summary, contribution/limit for the project).
 - Keep the CMake + Conan build and document public APIs with Doxygen.
+- Follow the Google C++ Style Guide (decided Dec. 2026): `.h`/`.cc`, `PascalCase` functions, no exceptions. Run `clang-format` (root `.clang-format`) on every changed file.
 - Measure before optimizing: every performance claim must be backed by a benchmark.

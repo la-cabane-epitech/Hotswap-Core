@@ -68,25 +68,38 @@ save → recompile the TU (same flags) → link as .so/.dylib → dlopen → jum
 
 ### Code layout
 
-One component per step; the `Agent` (`src/agent.cpp`) only chains them and measures each step.
+One component per step; the `Agent` (`src/agent.cc`) only chains them and measures each step.
 
 | Component | Files | Task |
 |---|---|---|
-| Launcher | `src/launcher.cpp` | `hotswap` command: finds `compile_commands.json`, injects the agent, starts the program. |
-| Agent | `src/agent.cpp`, `include/hotswap/hotswap.h` | Starts inside the program, runs the watch → reload loop, logs timings. |
-| Compilation database | `compile_db.hpp/.cpp` | Reads `compile_commands.json`. |
-| FileWatcher | `file_watcher.hpp/.cpp` | Detects saved sources (polling of the modification time). |
-| Compiler | `compiler.hpp/.cpp` | Recompiles one TU with the original flags + `-fPIC`. |
-| Linker | `linker.hpp/.cpp` | Links the object into a `.so` / `.dylib`. |
-| Symbols | `symbols.hpp/.cpp` | Lists the functions and variables of the object (`nm`). |
-| Loader | `loader.hpp/.cpp` | Loads the patch (`dlopen`) and finds its functions (`dlsym`). |
-| Patcher | `patcher.hpp/.cpp` | Keeps every version of each function, writes the jumps. |
-| Jump encoding | `jump.hpp/.cpp` | x86-64 / ARM64 jump bytes, finds the NOP area. |
-| Platform | `platform.hpp`, `platform_linux.cpp`, `platform_macos.cpp` | Pausing threads, writing into code, OS specifics. |
-| Process | `process.hpp/.cpp` | Runs external commands (compiler, linker, `nm`). |
-| Log | `log.hpp` | `[hotswap] …` lines on stderr. |
+| Launcher | `src/launcher.cc` | `hotswap` command: finds `compile_commands.json`, injects the agent, starts the program. |
+| Agent | `src/agent.cc`, `include/hotswap/hotswap.h` | Starts inside the program, runs the watch → reload loop, logs timings. |
+| Compilation database | `compile_db.h/.cc` | Reads `compile_commands.json`. |
+| FileWatcher | `file_watcher.h/.cc` | Detects saved sources (polling of the modification time). |
+| Compiler | `compiler.h/.cc` | Recompiles one TU with the original flags + `-fPIC`. |
+| Linker | `linker.h/.cc` | Links the object into a `.so` / `.dylib`. |
+| Symbols | `symbols.h/.cc` | Lists the functions and variables of the object (`nm`). |
+| Loader | `loader.h/.cc` | Loads the patch (`dlopen`) and finds its functions (`dlsym`). |
+| Patcher | `patcher.h/.cc` | Keeps every version of each function, writes the jumps. |
+| Jump encoding | `jump.h/.cc` | x86-64 / ARM64 jump bytes, finds the NOP area. |
+| Platform | `platform.h`, `platform_linux.cc`, `platform_macos.cc` | Pausing threads, writing into code, OS specifics. |
+| Process | `process.h/.cc` | Runs external commands (compiler, linker, `nm`). |
+| Log | `log.h` | `[hotswap] …` lines on stderr. |
 
 Headers are in `include/hotswap/`, sources in `src/`.
+
+### Code style
+
+The code follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html):
+`PascalCase` types and functions, `snake_case` variables, `kConstant`, `member_` for class members,
+`.h` / `.cc` files with `#ifndef` guards, and no exceptions (errors are returned as `bool` + message).
+Formatting is defined by `.clang-format` at the repository root:
+
+```bash
+clang-format -i hotpatch/src/*.cc hotpatch/include/hotswap/*.h
+```
+
+The C API (`hotswap_start`) keeps its C-style name: it is the stable entry point for C programs.
 
 What depends on the platform:
 

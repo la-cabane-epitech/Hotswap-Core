@@ -10,8 +10,8 @@
  * This API is only needed if you prefer to link the agent directly into the
  * program and start it by hand.
  */
-#ifndef HOTSWAP_HOTSWAP_H
-#define HOTSWAP_HOTSWAP_H
+#ifndef HOTSWAP_HOTSWAP_H_
+#define HOTSWAP_HOTSWAP_H_
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,10 +29,10 @@ extern "C" {
  *
  * @note Only the first call has an effect: later calls return 0 and do nothing.
  */
-int hotswap_start(const char *compile_db);
+int hotswap_start(const char* compile_db);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* HOTSWAP_HOTSWAP_H */
+#endif  // HOTSWAP_HOTSWAP_H_
