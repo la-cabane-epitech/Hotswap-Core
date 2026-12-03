@@ -1,5 +1,5 @@
 #!/bin/sh
-# Construit hotswap et lance le test e2e dans un conteneur Linux.
+# Builds hotswap and runs the e2e test in a Linux container.
 # usage : tests/docker/test.sh [linux/arm64|linux/amd64]
 set -eu
 PLATFORM=${1:-linux/$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')}

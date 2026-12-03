@@ -11,8 +11,8 @@ RunResult run_command(const std::vector<std::string> &argv, const std::string &c
     if (argv.empty())
         return result;
 
-    // Tout est préparé avant fork() : le fils d'un processus multithreadé
-    // ne doit appeler que des fonctions sûres (pas de malloc).
+    // Everything is prepared before fork(): the child of a multithreaded
+    // process may only call async-signal-safe functions (no malloc).
     std::vector<char *> cargv;
     cargv.reserve(argv.size() + 1);
     for (const auto &a : argv)

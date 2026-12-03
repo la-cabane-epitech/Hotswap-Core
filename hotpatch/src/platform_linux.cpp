@@ -1,9 +1,9 @@
-// Implémentation Linux (x86-64 et ARM64).
+// Linux implementation (x86-64 and ARM64).
 //
-// Pause des threads : Linux n'a pas d'équivalent à thread_suspend. On envoie un
-// signal à chaque autre thread (tgkill) ; son gestionnaire note le PC du thread
-// puis attend qu'on le libère. Écriture : mprotect en RWX le temps d'écrire,
-// puis retour en R-X.
+// Pausing threads: Linux has no thread_suspend equivalent. A signal is sent to
+// every other thread (tgkill); its handler records the thread's PC, then waits
+// until it is released. Writing: mprotect to RWX while writing, then back to
+// R-X.
 #if defined(__linux__)
 
 #ifndef _GNU_SOURCE
@@ -97,7 +97,7 @@ bool pc_in_writes(uintptr_t pc, const std::vector<CodeWrite> &writes) {
     return false;
 }
 
-// Liste les autres threads du processus. Appelé avant toute pause : peut allouer.
+// Lists the other threads of the process. Called before any pause: may allocate.
 int list_other_threads() {
     pid_t me = current_tid();
     int n = 0;
@@ -156,7 +156,7 @@ bool apply_writes(const std::vector<CodeWrite> &writes, std::string &error) {
         int sent = 0;
         for (int i = 0; i < n; ++i)
             if (syscall(SYS_tgkill, getpid(), g_tids[i], g_signal) == 0)
-                ++sent; // ESRCH : le thread vient de se terminer
+                ++sent; // ESRCH: the thread has just exited
 
         if (!wait_for(g_parked, sent)) {
             g_hold.store(false);

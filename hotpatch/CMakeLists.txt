@@ -5,11 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 17)
 
-option(HOTSWAP_BUILD_DEMO "Construire le programme de démonstration" ON)
+option(HOTSWAP_BUILD_DEMO "Build the demo program" ON)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Hotswap.cmake)
 
-# Agent injecté dans le programme cible.
+# Agent injected into the target program.
 add_library(hotswap_agent SHARED
     src/agent.cpp
     src/compile_db.cpp
@@ -26,7 +26,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(hotswap_agent PRIVATE Threads::Threads)
 endif()
 
-# Lanceur : hotswap -- programme
+# Launcher: hotswap -- program
 add_executable(hotswap src/launcher.cpp)
 target_compile_options(hotswap PRIVATE -Wall -Wextra)
 add_dependencies(hotswap hotswap_agent)

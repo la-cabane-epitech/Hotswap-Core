@@ -1,16 +1,16 @@
-# Hotswap.cmake — prépare une cible pour le patch à chaud.
+# Hotswap.cmake — prepares a target for hot patching.
 #
 #   include(Hotswap.cmake)
-#   hotswap_prepare_target(mon_programme)
+#   hotswap_prepare_target(my_program)
 #
-# Aucune ligne de code n'est à ajouter au programme : seulement des flags.
+# No line of code has to be added to the program: only flags.
 
-# La base de compilation est ce que l'agent relit pour recompiler.
+# The compilation database is what the agent reads to recompile.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "" FORCE)
 
 function(hotswap_prepare_target target)
-    # Zone de NOP réservée à l'entrée de chaque fonction pour y écrire le saut :
-    # 16 octets sur x86-64 (N octets) et 4 instructions (16 octets) sur ARM64.
+    # NOP area reserved at the entry of every function to write the jump into:
+    # 16 bytes on x86-64 (N bytes) and 4 instructions (16 bytes) on ARM64.
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
         set(_nops 4)
     else()
@@ -19,11 +19,11 @@ function(hotswap_prepare_target target)
 
     target_compile_options(${target} PRIVATE
         -fpatchable-function-entry=${_nops}
-        -O0                       # pas d'inlining : chaque fonction garde son entrée
+        -O0                       # no inlining: every function keeps its entry
         -fno-lto
     )
     set_target_properties(${target} PROPERTIES
-        ENABLE_EXPORTS ON                # -rdynamic : le patch retrouve les symboles de l'exécutable
+        ENABLE_EXPORTS ON                # -rdynamic: the patch can find the executable's symbols
         POSITION_INDEPENDENT_CODE ON
         INTERPROCEDURAL_OPTIMIZATION OFF
     )

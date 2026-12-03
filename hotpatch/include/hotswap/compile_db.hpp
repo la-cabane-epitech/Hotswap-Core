@@ -1,6 +1,6 @@
 /**
  * @file compile_db.hpp
- * @brief Lecture de `compile_commands.json`.
+ * @brief Reading `compile_commands.json`.
  */
 #pragma once
 
@@ -9,25 +9,25 @@
 
 namespace hotswap {
 
-/** @brief Une entrée de la base de compilation. */
+/** @brief One entry of the compilation database. */
 struct CompileCommand {
-    std::string directory;              ///< Dossier depuis lequel lancer le compilateur.
-    std::string file;                   ///< Chemin absolu du fichier source.
-    std::vector<std::string> arguments; ///< Ligne de commande du compilateur (argv).
+    std::string directory;              ///< Directory to run the compiler from.
+    std::string file;                   ///< Absolute path of the source file.
+    std::vector<std::string> arguments; ///< Compiler command line (argv).
 };
 
 /**
- * @brief Charge `compile_commands.json`.
- * @param path Chemin du fichier.
- * @return Les entrées, avec des chemins de sources absolus.
- * @throws std::runtime_error si le fichier est illisible ou mal formé.
+ * @brief Loads `compile_commands.json`.
+ * @param path Path of the file.
+ * @return The entries, with absolute source paths.
+ * @throws std::runtime_error if the file cannot be read or is malformed.
  */
 std::vector<CompileCommand> load_compile_db(const std::string &path);
 
 /**
- * @brief Découpe une ligne de commande telle que CMake l'écrit dans le champ `command`.
+ * @brief Splits a command line as CMake writes it in the `command` field.
  *
- * Gère les guillemets simples, doubles et l'échappement par antislash.
+ * Handles single quotes, double quotes and backslash escapes.
  */
 std::vector<std::string> split_command(const std::string &command);
 

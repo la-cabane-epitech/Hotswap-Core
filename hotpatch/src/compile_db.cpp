@@ -11,8 +11,8 @@ namespace fs = std::filesystem;
 namespace hotswap {
 namespace {
 
-// Mini-parseur JSON : juste ce qu'il faut pour compile_commands.json
-// (tableau d'objets dont les valeurs utiles sont des chaînes ou des tableaux de chaînes).
+// Minimal JSON parser: just enough for compile_commands.json
+// (an array of objects whose useful values are strings or arrays of strings).
 struct Json {
     enum class Type { Null, String, Array, Object, Other } type = Type::Null;
     std::string str;
@@ -77,7 +77,7 @@ private:
             return array();
         if (c == '{')
             return object();
-        // nombres, true, false, null : inutiles ici, on les saute.
+        // numbers, true, false, null: not needed here, skipped.
         Json v;
         v.type = Json::Type::Other;
         while (i_ < s_.size() && s_[i_] != ',' && s_[i_] != ']' && s_[i_] != '}' && s_[i_] != ' ' &&

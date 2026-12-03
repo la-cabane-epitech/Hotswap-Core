@@ -1,8 +1,8 @@
 /**
  * @file platform.hpp
- * @brief Tout ce qui dépend du système : écriture dans le code, pause des threads.
+ * @brief Everything that depends on the OS: writing into code, pausing threads.
  *
- * Implémentations : platform_linux.cpp (Linux) et platform_macos.cpp (macOS).
+ * Implementations: platform_linux.cpp (Linux) and platform_macos.cpp (macOS).
  */
 #pragma once
 
@@ -15,52 +15,53 @@
 
 namespace hotswap::platform {
 
-/** @brief Une écriture de saut à appliquer dans le code. */
+/** @brief One jump write to apply to the code. */
 struct CodeWrite {
-    uint8_t *addr = nullptr;        ///< Où écrire.
-    uint8_t bytes[kPatchRoom] = {}; ///< Les octets du saut.
-    size_t size = 0;                ///< Nombre d'octets utiles dans `bytes`.
+    uint8_t *addr = nullptr;        ///< Where to write.
+    uint8_t bytes[kPatchRoom] = {}; ///< The jump bytes.
+    size_t size = 0;                ///< Number of meaningful bytes in `bytes`.
 };
 
-/** @brief Installe ce dont la pause des threads a besoin (gestionnaire de signal sous Linux). */
+/** @brief Sets up what pausing threads needs (signal handler on Linux). */
 void init();
 
 /**
- * @brief Applique les écritures pendant que tous les autres threads sont en pause.
+ * @brief Applies the writes while all other threads are paused.
  *
- * On met en pause les autres threads, puis on vérifie qu'aucun n'est arrêté au
- * milieu d'une zone qu'on va réécrire. Si c'est le cas, on les relance et on
- * réessaie un peu plus tard. Le cache d'instructions est vidé après écriture.
+ * The other threads are paused, then we check that none is stopped in the
+ * middle of an area about to be rewritten. If one is, they are resumed and the
+ * attempt is retried a little later. The instruction cache is flushed after
+ * writing.
  *
- * @param writes Écritures à appliquer.
- * @param error Rempli en cas d'échec.
- * @return true si toutes les écritures ont été appliquées.
+ * @param writes Writes to apply.
+ * @param error Filled in on failure.
+ * @return true if every write was applied.
  */
 bool apply_writes(const std::vector<CodeWrite> &writes, std::string &error);
 
-/** @brief Nom de la variable d'environnement de préchargement (`LD_PRELOAD` ou `DYLD_INSERT_LIBRARIES`). */
+/** @brief Name of the preload environment variable (`LD_PRELOAD` or `DYLD_INSERT_LIBRARIES`). */
 const char *preload_env_var();
 
-/** @brief Extension des bibliothèques partagées (`.so` ou `.dylib`). */
+/** @brief Shared library extension (`.so` or `.dylib`). */
 const char *shared_lib_suffix();
 
-/** @brief Arguments à ajouter pour linker un patch en bibliothèque partagée. */
+/** @brief Arguments to add to link a patch as a shared library. */
 std::vector<std::string> shared_link_flags();
 
-/** @brief Retire le `_` que macOS ajoute devant les symboles C ; ne fait rien sous Linux. */
+/** @brief Strips the `_` macOS prepends to C symbols; does nothing on Linux. */
 std::string symbol_to_dlsym_name(const std::string &nm_name);
 
 /**
- * @brief Adresse actuelle d'une fonction du programme (exécutable ou bibliothèque
- *        partagée déjà chargée), cherchée dans l'espace de symboles global.
+ * @brief Current address of a program function (executable or already loaded
+ *        shared library), looked up in the global symbol namespace.
  *
- * Les patchs sont chargés en RTLD_LOCAL, ils ne sont donc jamais trouvés ici.
- * L'appelant vérifie ensuite la zone de NOP : les bibliothèques système, compilées
- * sans `-fpatchable-function-entry`, sont ainsi écartées.
+ * Patches are loaded with RTLD_LOCAL, so they are never found here. The caller
+ * then checks the NOP area: system libraries, compiled without
+ * `-fpatchable-function-entry`, are filtered out that way.
  */
 void *find_original(const char *name);
 
-/** @brief Vrai si l'on compile pour Linux (les globales non static y sont partagées par interposition). */
+/** @brief True when building for Linux (non-static globals are shared there through interposition). */
 constexpr bool kGlobalsInterposed =
 #if defined(__linux__)
     true;

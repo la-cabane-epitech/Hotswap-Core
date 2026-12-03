@@ -1,4 +1,4 @@
-/* Programme cible : il ne connaît pas Hotswap. Aucun include, aucun appel. */
+/* Target program: it knows nothing about Hotswap. No include, no call. */
 #include "game.h"
 
 #include <unistd.h>

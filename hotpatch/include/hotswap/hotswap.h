@@ -1,14 +1,14 @@
 /**
  * @file hotswap.h
- * @brief API publique de l'agent de patch à chaud Hotswap.
+ * @brief Public API of the Hotswap hot patching agent.
  *
- * L'agent est normalement injecté sans modifier le programme cible
- * (`LD_PRELOAD` sous Linux, `DYLD_INSERT_LIBRARIES` sous macOS) par le
- * lanceur `hotswap`. Il démarre alors tout seul s'il trouve la variable
- * d'environnement `HOTSWAP_COMPILE_DB`.
+ * The agent is normally injected without modifying the target program
+ * (`LD_PRELOAD` on Linux, `DYLD_INSERT_LIBRARIES` on macOS) by the `hotswap`
+ * launcher. It then starts on its own when it finds the
+ * `HOTSWAP_COMPILE_DB` environment variable.
  *
- * Cette API ne sert que si l'on préfère lier l'agent directement au
- * programme et le démarrer à la main.
+ * This API is only needed if you prefer to link the agent directly into the
+ * program and start it by hand.
  */
 #ifndef HOTSWAP_HOTSWAP_H
 #define HOTSWAP_HOTSWAP_H
@@ -18,16 +18,16 @@ extern "C" {
 #endif
 
 /**
- * @brief Démarre la surveillance des sources et le patch à chaud.
+ * @brief Starts watching the sources and hot patching.
  *
- * Lit la base de compilation, surveille chaque fichier source qu'elle liste
- * et, à chaque sauvegarde, recompile la TU modifiée avec les mêmes flags puis
- * redirige les anciennes fonctions vers le nouveau code.
+ * Reads the compilation database, watches every source file it lists and, on
+ * each save, recompiles the modified TU with the same flags, then redirects
+ * the old functions to the new code.
  *
- * @param compile_db Chemin vers `compile_commands.json`.
- * @return 0 si l'agent a démarré, -1 sinon (le détail est écrit sur stderr).
+ * @param compile_db Path to `compile_commands.json`.
+ * @return 0 if the agent started, -1 otherwise (details are written to stderr).
  *
- * @note Un seul appel effectif : les appels suivants renvoient 0 sans rien faire.
+ * @note Only the first call has an effect: later calls return 0 and do nothing.
  */
 int hotswap_start(const char *compile_db);
 

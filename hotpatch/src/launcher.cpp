@@ -1,5 +1,5 @@
-// Lanceur `hotswap` : démarre un programme avec l'agent injecté, sans modifier
-// son code. Usage : hotswap [-p compile_commands.json] [-v] -- programme [args...]
+// `hotswap` launcher: starts a program with the agent injected, without changing
+// its code. Usage: hotswap [-p compile_commands.json] [-v] -- program [args...]
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -42,8 +42,8 @@ int usage() {
     return 2;
 }
 
-// CMake écrit compile_commands.json à la racine du dossier de build, et le binaire
-// est dans ce dossier ou un sous-dossier : on remonte depuis le binaire.
+// CMake writes compile_commands.json at the root of the build directory, and the
+// binary lives in that directory or a subdirectory: walk up from the binary.
 std::string find_compile_db(const std::string &program) {
     if (program.find('/') != std::string::npos) {
         std::error_code ec;
@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
             break;
         }
         if (argv[i][0] != '-')
-            break; // premier argument qui n'est pas une option : c'est le programme
+            break; // first argument that is not an option: the program
         if (std::strcmp(argv[i], "-p") == 0 && i + 1 < argc)
             db = argv[++i];
         else if (std::strcmp(argv[i], "-v") == 0)

@@ -14,7 +14,7 @@ size_t encode_jump(uint8_t *out, uintptr_t from, uintptr_t to) {
         std::memcpy(out + 1, &r, 4);
         return 5;
     }
-    // jmp qword ptr [rip+0] ; .quad cible
+    // jmp qword ptr [rip+0] ; .quad target
     const uint8_t prefix[6] = {0xFF, 0x25, 0x00, 0x00, 0x00, 0x00};
     std::memcpy(out, prefix, 6);
     uint64_t target = to;
@@ -23,7 +23,7 @@ size_t encode_jump(uint8_t *out, uintptr_t from, uintptr_t to) {
 }
 
 namespace {
-// Longueur d'un NOP x86 (0x90, 66 90, 0F 1F /0 et ses préfixes 66 / 2E), 0 sinon.
+// Length of an x86 NOP (0x90, 66 90, 0F 1F /0 and its 66 / 2E prefixes), 0 otherwise.
 size_t nop_length(const uint8_t *p) {
     size_t n = 0;
     while (p[n] == 0x66 || p[n] == 0x2E)

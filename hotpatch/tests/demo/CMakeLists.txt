@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(hotswap_demo LANGUAGES C)
 
-# Utilisable seule (tests e2e) ou depuis le projet principal.
+# Usable standalone (e2e test) or from the main project.
 if(NOT COMMAND hotswap_prepare_target)
     include(${HOTSWAP_CMAKE_DIR}/Hotswap.cmake)
 endif()

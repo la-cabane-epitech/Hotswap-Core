@@ -1,4 +1,4 @@
-# Environnement Linux de test pour hotswap.
+# Linux test environment for hotswap.
 #   docker build -t hotswap-dev hotpatch/tests/docker
 #   docker build --platform linux/amd64 -t hotswap-dev:amd64 hotpatch/tests/docker
 FROM debian:bookworm-slim

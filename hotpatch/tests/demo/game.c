@@ -1,4 +1,4 @@
-/* Modifiez ce fichier pendant que la démo tourne, puis sauvegardez. */
+/* Edit this file while the demo is running, then save. */
 #include "game.h"
 #include "state.h"
 

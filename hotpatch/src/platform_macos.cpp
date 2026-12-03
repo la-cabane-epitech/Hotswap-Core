@@ -1,13 +1,13 @@
-// Implémentation macOS (ARM64 et x86-64).
+// macOS implementation (ARM64 and x86-64).
 //
-// Les pages de code de l'exécutable ne peuvent pas simplement passer en
-// écriture : retirer le droit d'exécution ferait planter les threads qui
-// exécutent cette page, et macOS refuse RWX hors MAP_JIT. On fabrique donc une
-// copie de la page, on y écrit le saut, on la passe en R-X, puis on la remappe
-// atomiquement par-dessus l'originale (mach_vm_remap + VM_FLAGS_OVERWRITE).
+// The executable's code pages cannot simply be made writable: removing the
+// execute permission would crash the threads running that page, and macOS
+// refuses RWX outside MAP_JIT. So we build a copy of the page, write the jump
+// into it, make it R-X, then remap it atomically over the original
+// (mach_vm_remap + VM_FLAGS_OVERWRITE).
 //
-// Limite : ne fonctionne pas sur un binaire signé avec le hardened runtime,
-// ni sur un binaire protégé par SIP (DYLD_INSERT_LIBRARIES y est ignoré).
+// Limitation: does not work on binaries signed with the hardened runtime, nor
+// on binaries protected by SIP (DYLD_INSERT_LIBRARIES is ignored there).
 #if defined(__APPLE__)
 
 #include "hotswap/platform.hpp"
@@ -123,7 +123,7 @@ bool apply_writes(const std::vector<CodeWrite> &writes, std::string &error) {
         if (busy)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         else
-            break; // succès, ou échec d'écriture qu'un nouvel essai ne réglera pas
+            break; // success, or a write failure that retrying will not fix
     }
     mach_port_deallocate(mach_task_self(), self);
     if (!done && error.empty())

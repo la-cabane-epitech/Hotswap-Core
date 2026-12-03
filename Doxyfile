@@ -5,16 +5,16 @@
 
 # --- General information ---
 PROJECT_NAME           = "Hotswap-Core"
-PROJECT_BRIEF          = "Patch à chaud C/C++ : le programme lancé exécute le nouveau code sans redémarrer"
+PROJECT_BRIEF          = "C/C++ hot patching: the running program executes the new code without restarting"
 OUTPUT_DIRECTORY       = Document/doc_generated
-OUTPUT_LANGUAGE        = French
+OUTPUT_LANGUAGE        = English
 DOXYFILE_ENCODING      = UTF-8
 INPUT_ENCODING         = UTF-8
 
 # --- Inputs ---
 # The public API, the engine sources and the prose docs (README, glossary).
 INPUT                  = hotpatch/README.md \
-                         hotpatch/GLOSSAIRE.md \
+                         hotpatch/GLOSSARY.md \
                          hotpatch/include \
                          hotpatch/src
 RECURSIVE              = YES

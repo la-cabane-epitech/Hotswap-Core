@@ -1,11 +1,11 @@
 /**
  * @file jump.hpp
- * @brief Encodage du saut écrit à l'entrée d'une ancienne fonction (x86-64 et ARM64).
+ * @brief Encoding of the jump written at the entry of an old function (x86-64 and ARM64).
  *
- * Le programme cible est compilé avec `-fpatchable-function-entry`, qui réserve
- * des NOP à l'entrée de chaque fonction : 16 octets sur x86-64 (N=16) et
- * 4 instructions de 4 octets sur ARM64 (N=4). Le saut tient toujours dans
- * cette zone, donc on n'écrase jamais d'instructions utiles.
+ * The target program is compiled with `-fpatchable-function-entry`, which
+ * reserves NOPs at the entry of every function: 16 bytes on x86-64 (N=16) and
+ * 4 instructions of 4 bytes on ARM64 (N=4). The jump always fits in that area,
+ * so no useful instruction is ever overwritten.
  */
 #pragma once
 
@@ -14,31 +14,31 @@
 
 namespace hotswap {
 
-/** @brief Taille maximale d'un saut, et taille de la zone réservée exigée. */
+/** @brief Maximum size of a jump, and required size of the reserved area. */
 constexpr size_t kPatchRoom = 16;
 
 /**
- * @brief Encode un saut de `from` vers `to`.
+ * @brief Encodes a jump from `from` to `to`.
  *
- * - x86-64 : `jmp rel32` (5 octets) si la cible est à ±2 Go, sinon
- *   `jmp [rip+0]` suivi de l'adresse absolue (14 octets).
- * - ARM64 : `b imm26` (4 octets) si la cible est à ±128 Mo, sinon
- *   `ldr x16, #8 ; br x16 ; .quad cible` (16 octets).
+ * - x86-64: `jmp rel32` (5 bytes) if the target is within ±2 GB, otherwise
+ *   `jmp [rip+0]` followed by the absolute address (14 bytes).
+ * - ARM64: `b imm26` (4 bytes) if the target is within ±128 MB, otherwise
+ *   `ldr x16, #8 ; br x16 ; .quad target` (16 bytes).
  *
- * @param out Tampon d'au moins kPatchRoom octets.
- * @param from Adresse où le saut sera écrit.
- * @param to Adresse de destination (la nouvelle version de la fonction).
- * @return Nombre d'octets écrits dans `out`.
+ * @param out Buffer of at least kPatchRoom bytes.
+ * @param from Address where the jump will be written.
+ * @param to Destination address (the new version of the function).
+ * @return Number of bytes written to `out`.
  */
 size_t encode_jump(uint8_t *out, uintptr_t from, uintptr_t to);
 
 /**
- * @brief Cherche la zone de NOP réservée à l'entrée d'une fonction.
+ * @brief Finds the NOP area reserved at the entry of a function.
  *
- * Accepte un `endbr64` (x86-64) ou un `bti c` (ARM64) placé avant les NOP.
+ * Accepts an `endbr64` (x86-64) or a `bti c` (ARM64) placed before the NOPs.
  *
- * @return Décalage depuis `entry` où écrire le saut, ou -1 si la fonction n'a
- *         pas été compilée avec `-fpatchable-function-entry`.
+ * @return Offset from `entry` where the jump must be written, or -1 if the
+ *         function was not compiled with `-fpatchable-function-entry`.
  */
 long find_patch_room(const uint8_t *entry);
 
