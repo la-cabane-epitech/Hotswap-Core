@@ -1,46 +1,38 @@
 #---------------------------------------------------------------------------
 # HOTSWAP-CORE - DOXYGEN CONFIGURATION
+# Run from the repository root: doxygen Doxyfile
 #---------------------------------------------------------------------------
 
 # --- General information ---
 PROJECT_NAME           = "Hotswap-Core"
-PROJECT_BRIEF          = "C++ hot reloading: swap code without losing session state"
+PROJECT_BRIEF          = "C/C++ hot patching: the running program executes the new code without restarting"
 OUTPUT_DIRECTORY       = Document/doc_generated
 OUTPUT_LANGUAGE        = English
 DOXYFILE_ENCODING      = UTF-8
+INPUT_ENCODING         = UTF-8
 
 # --- Inputs ---
-# The ABI contract and the three components, plus the design documentation:
-# Doxygen on its own would only document signatures, and the prose is what
-# actually explains the project.
-INPUT                  = include \
-                         src \
-                         README.md \
-                         docs
-
+# The public API, the engine sources and the prose docs (README, glossary).
+INPUT                  = hotpatch/README.md \
+                         hotpatch/GLOSSARY.md \
+                         hotpatch/include \
+                         hotpatch/src
 RECURSIVE              = YES
-FILE_PATTERNS          = *.hpp *.cpp *.md
+FILE_PATTERNS          = *.h *.cc *.md
 
 # --- Exclusions ---
-# build/ and .hotswap/ hold generated artifacts only. Document/ is Doxygen's own
-# output: including it would make each run feed on the previous one.
-EXCLUDE                = build \
-                         .hotswap \
-                         Document \
-                         cmake-build-debug \
-                         CMakeFiles \
-                         _deps
+EXCLUDE_PATTERNS       = */build/* */build-*/*
 
 # --- Documentation extraction ---
 EXTRACT_ALL            = YES
 EXTRACT_PRIVATE        = YES
 EXTRACT_STATIC         = YES
+EXTRACT_ANON_NSPACES   = YES
 SORT_MEMBER_DOCS       = NO
 
 # --- Layout and navigation ---
-USE_MDFILE_AS_MAINPAGE = README.md
+USE_MDFILE_AS_MAINPAGE = hotpatch/README.md
 GENERATE_TREEVIEW      = YES
-DISABLE_INDEX          = NO
 FULL_SIDEBAR           = YES
 HTML_COLORSTYLE        = TOGGLE
 

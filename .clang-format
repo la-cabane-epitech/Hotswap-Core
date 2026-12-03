@@ -1,0 +1,8 @@
+# Google C++ Style Guide: https://google.github.io/styleguide/cppguide.html
+# Format a file with: clang-format -i <file>
+BasedOnStyle: Google
+# Always "int* p", whatever the rest of the file does.
+DerivePointerAlignment: false
+PointerAlignment: Left
+# platform_linux.cc / platform_macos.cc implement platform.h: include it first.
+IncludeIsMainRegex: '(_linux|_macos)?$'
