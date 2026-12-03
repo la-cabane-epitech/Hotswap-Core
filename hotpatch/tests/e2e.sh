@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cp -R "$SRC/demo" "$WORK/demo"
+cp -R "$SRC/tests/demo" "$WORK/demo"
 # Point de départ connu, quelles que soient les modifications faites à la démo en l'essayant.
 perl -pi -e 's/Bonjour v\d+/Bonjour v1/; s/return \d+;/return 1;/' "$WORK/demo/game.c"
 cmake -S "$WORK/demo" -B "$WORK/build" -DHOTSWAP_CMAKE_DIR="$SRC/cmake" >/dev/null

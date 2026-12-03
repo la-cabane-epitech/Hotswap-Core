@@ -32,7 +32,7 @@ target_compile_options(hotswap PRIVATE -Wall -Wextra)
 add_dependencies(hotswap hotswap_agent)
 
 if(HOTSWAP_BUILD_DEMO)
-    add_subdirectory(demo)
+    add_subdirectory(tests/demo)
 endif()
 
 enable_testing()

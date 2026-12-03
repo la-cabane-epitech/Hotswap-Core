@@ -1,12 +1,12 @@
 #!/bin/sh
 # Construit hotswap et lance le test e2e dans un conteneur Linux.
-# usage : docker/test.sh [linux/arm64|linux/amd64]
+# usage : tests/docker/test.sh [linux/arm64|linux/amd64]
 set -eu
 PLATFORM=${1:-linux/$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')}
-HERE=$(cd "$(dirname "$0")/.." && pwd)
+HERE=$(cd "$(dirname "$0")/../.." && pwd)
 TAG=hotswap-dev:$(echo "$PLATFORM" | tr '/' '-')
 
-docker build -q --platform "$PLATFORM" -t "$TAG" "$HERE/docker" >/dev/null
+docker build -q --platform "$PLATFORM" -t "$TAG" "$HERE/tests/docker" >/dev/null
 docker run --rm --platform "$PLATFORM" -v "$HERE:/src:ro" "$TAG" sh -c '
     set -e
     uname -m

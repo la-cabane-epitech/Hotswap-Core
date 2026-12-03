@@ -12,10 +12,10 @@ Un terme inconnu (NOP, LTO, `dlopen`…) ? Voir le [glossaire](GLOSSAIRE.md).
 ```bash
 cmake -S hotpatch -B hotpatch/build
 cmake --build hotpatch/build
-hotpatch/build/hotswap -p hotpatch/build/compile_commands.json -- hotpatch/build/demo/demo
+hotpatch/build/hotswap -p hotpatch/build/compile_commands.json -- hotpatch/build/tests/demo/demo
 ```
 
-Pendant que la démo tourne, modifiez `hotpatch/demo/game.c` (le message ou les points) et sauvegardez.
+Pendant que la démo tourne, modifiez `hotpatch/tests/demo/game.c` (le message ou les points) et sauvegardez.
 
 ## Préparer son propre projet
 
@@ -89,7 +89,7 @@ Une piste pour réduire ce coût : un chargeur maison (`mmap` + relocations) qui
 
 ## Limites actuelles
 
-- **Globales définies dans le fichier modifié** : sous Linux, les globales non `static` sont partagées avec l'exécutable (interposition ELF). Sous macOS, et pour les `static` partout (y compris les `static` locales à une fonction), le patch utilise sa propre copie, repartie de la valeur initiale. L'agent **liste ces variables** à chaque rechargement (`ATTENTION, ces variables repartent…`). Contournement : mettre l'état dans une autre TU (voir `demo/state.c`) ou dans un objet. Le vrai correctif passe par une relocation vers les anciennes adresses.
+- **Globales définies dans le fichier modifié** : sous Linux, les globales non `static` sont partagées avec l'exécutable (interposition ELF). Sous macOS, et pour les `static` partout (y compris les `static` locales à une fonction), le patch utilise sa propre copie, repartie de la valeur initiale. L'agent **liste ces variables** à chaque rechargement (`ATTENTION, ces variables repartent…`). Contournement : mettre l'état dans une autre TU (voir `tests/demo/state.c`) ou dans un objet. Le vrai correctif passe par une relocation vers les anciennes adresses.
 - Les fonctions et variables **weak** (inline, templates, statiques définies dans les en-têtes) ne sont ni redirigées ni signalées : le chargeur les fusionne avec celles du programme. Quelques statiques internes d'en-têtes (par ex. `asio::error::misc_category`) apparaissent encore dans l'avertissement ; elles sont recalculées à l'identique, donc sans effet.
 - Une fonction **déjà en cours d'exécution** garde l'ancien code jusqu'à son prochain appel. Une fonction qui ne se termine jamais, comme `main()` qui contient la boucle de jeu, ne prend donc jamais les modifications. Seules les fonctions qu'elle appelle (`Update()`, `Draw()`…) changent. Vérifié sur Space Invaders (`examples/space-invaders`).
 - Les **en-têtes** ne sont pas surveillés : modifier un `.h` ne recompile rien (lecture des depfiles à venir).
@@ -103,8 +103,8 @@ Une piste pour réduire ce coût : un chargeur maison (`mmap` + relocations) qui
 
 ```bash
 ctest --test-dir hotpatch/build --output-on-failure     # macOS / Linux natif
-hotpatch/docker/test.sh linux/arm64                     # Linux ARM64 dans Docker
-hotpatch/docker/test.sh linux/amd64                     # Linux x86-64 dans Docker
+hotpatch/tests/docker/test.sh linux/arm64               # Linux ARM64 dans Docker
+hotpatch/tests/docker/test.sh linux/amd64               # Linux x86-64 dans Docker
 ```
 
 Le test e2e lance la démo, modifie `game.c` deux fois pendant qu'elle tourne, puis vérifie que :
