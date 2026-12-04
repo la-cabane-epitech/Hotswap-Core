@@ -1,7 +1,7 @@
 #!/bin/sh
-# End-to-end test: runs the demo under hotswap, modifies game.c twice while it
-# runs, and checks that the new code executes without a restart and without
-# losing state.
+# End-to-end test: runs the demo under hotswap, modifies game.c twice, then the
+# header config.h, while it runs, and checks that the new code executes without
+# a restart and without losing state.
 #
 # usage: e2e.sh <path to the hotswap launcher> <hotpatch/ source directory>
 set -eu
@@ -19,6 +19,7 @@ trap cleanup EXIT
 cp -R "$SRC/tests/demo" "$WORK/demo"
 # Known starting point, whatever changes were made to the demo while trying it.
 perl -pi -e 's/Bonjour v\d+/Bonjour v1/; s/return \d+;/return 1;/' "$WORK/demo/game.c"
+perl -pi -e 's/niveau \d+/niveau 1/' "$WORK/demo/config.h"
 cmake -S "$WORK/demo" -B "$WORK/build" -DHOTSWAP_CMAKE_DIR="$SRC/cmake" >/dev/null
 cmake --build "$WORK/build" >/dev/null
 
@@ -41,6 +42,7 @@ wait_for() { # wait_for <text> <description>
 }
 
 wait_for "surveillance de" "the agent did not start"
+wait_for "en-tête(s) surveillé(s)" "the headers were not analyzed"
 wait_for "frame   3" "the demo is not running"
 
 sleep 1 # mtime has one-second resolution on some file systems
@@ -50,6 +52,16 @@ wait_for "Bonjour v2" "the first patch was not applied"
 sleep 1
 perl -pi -e 's/Bonjour v2/Bonjour v3/' "$WORK/demo/game.c"
 wait_for "Bonjour v3" "the second patch was not applied"
+
+# Only the header changes: game.c, which includes it, must be recompiled.
+sleep 1
+perl -pi -e 's/niveau 1/niveau 2/' "$WORK/demo/config.h"
+wait_for "Bonjour v3 (niveau 2)" "the header change was not applied"
+if ! grep -q "game.c rechargé (v3, config.h modifié)" "$OUT"; then
+    echo "FAILED: the reload was not attributed to config.h"
+    cat "$OUT"
+    exit 1
+fi
 sleep 0.5
 
 # State (frame, score) must have carried on, not restarted from zero.
@@ -69,4 +81,4 @@ if [ $((s2 - s1)) -ne 10 ]; then
 fi
 
 grep '\[hotswap\]' "$OUT"
-echo "OK: 2 patches hot-applied, state preserved."
+echo "OK: 3 patches hot-applied (one from a header), state preserved."

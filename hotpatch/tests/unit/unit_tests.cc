@@ -1,6 +1,6 @@
 // Unit tests of the components that can be checked without starting a
-// process: launcher options, the JSON reader, and compile_commands.json
-// discovery and loading.
+// process: launcher options, the JSON reader, compile_commands.json discovery
+// and loading, depfiles, the compiler command lines and the file watcher.
 //
 // Minimal harness on purpose (no external dependency): each TEST registers a
 // function, EXPECT_* records failures, main() runs them all and returns 1 if
@@ -18,6 +18,9 @@
 #include "hotswap/compile_db/json.h"
 #include "hotswap/error.h"
 #include "hotswap/launcher/cli.h"
+#include "hotswap/rebuild/compiler.h"
+#include "hotswap/rebuild/depfile.h"
+#include "hotswap/rebuild/file_watcher.h"
 
 namespace fs = std::filesystem;
 
@@ -339,6 +342,181 @@ TEST(LoadCompileDbReportsErrors) {
   const std::string object = (tmp.path() / "object.json").string();
   EXPECT_THROW_MESSAGE(hotswap::LoadCompileDb(object), hotswap::Error, error);
   EXPECT_EQ(error, object + " : un tableau JSON est attendu");
+}
+
+// ---------- ParseDepfile ----------
+
+TEST(ParseDepfileGccAndClangLayouts) {
+  // GCC indents continuation lines with one space, Clang with two.
+  const Words expected({"/src/a.c", "/src/a.h", "/inc/b.h"});
+  EXPECT_EQ(hotswap::ParseDepfile("a.o: /src/a.c \\\n /src/a.h \\\n /inc/b.h\n",
+                                  "/build"),
+            expected);
+  EXPECT_EQ(hotswap::ParseDepfile(
+                "a.o: /src/a.c \\\n  /src/a.h \\\n  /inc/b.h\n", "/build"),
+            expected);
+  EXPECT_EQ(hotswap::ParseDepfile("a.o: /src/a.c /src/a.h \\\r\n /inc/b.h\r\n",
+                                  "/build"),
+            expected);  // CRLF
+  EXPECT_EQ(hotswap::ParseDepfile("", "/build"), Words());
+  EXPECT_EQ(hotswap::ParseDepfile("a.o:", "/build"), Words());
+}
+
+TEST(ParseDepfileResolvesRelativePaths) {
+  EXPECT_EQ(hotswap::ParseDepfile("x.o: ../src/a.c inc/./a.h\n", "/p/build"),
+            Words({"/p/src/a.c", "/p/build/inc/a.h"}));
+}
+
+TEST(ParseDepfileEscapes) {
+  EXPECT_EQ(hotswap::ParseDepfile(R"(x: /my\ dir/a\#1.h /d/h$$.h)", "/"),
+            Words({"/my dir/a#1.h", "/d/h$.h"}));
+  // A backslash before anything else is part of the name.
+  EXPECT_EQ(hotswap::ParseDepfile(R"(x: /d/a\b.h)", "/"), Words({"/d/a\\b.h"}));
+}
+
+TEST(ParseDepfileSeveralTargetsAndRules) {
+  // Targets are dropped, -MP phony rules add nothing, duplicates appear once.
+  EXPECT_EQ(hotswap::ParseDepfile("a.o a.d: /s/a.c /s/a.h\n"
+                                  "/s/a.h:\n"
+                                  "b.o: /s/b.c /s/a.h\n",
+                                  "/"),
+            Words({"/s/a.c", "/s/a.h", "/s/b.c"}));
+  // A ':' inside a name is not the end of the targets.
+  EXPECT_EQ(hotswap::ParseDepfile("a.o: /s/a:b.h\n", "/"), Words({"/s/a:b.h"}));
+}
+
+TEST(ReadDepfileReportsAMissingFile) {
+  TempDir tmp;
+  std::string error;
+  const std::string missing = (tmp.path() / "missing.d").string();
+  EXPECT_THROW_MESSAGE(hotswap::ReadDepfile(missing, "/"), hotswap::Error,
+                       error);
+  EXPECT_EQ(error, "impossible d'ouvrir " + missing);
+}
+
+// ---------- Compiler command lines ----------
+
+hotswap::CompileCommand BuildCommand() {
+  return {"/build", "/src/a.c",
+          Words({"cc", "-I/inc", "-MD", "-MT", "a.o", "-MF", "a.o.d", "-O0",
+                 "-o", "a.o", "-c", "/src/a.c"})};
+}
+
+TEST(CompilerArgumentsReplaceOutputsAndAddOurDepfile) {
+  EXPECT_EQ(hotswap::Compiler::Arguments(BuildCommand(), "/tmp/x.o"),
+            Words({"cc", "-I/inc", "-O0", "-c", "/src/a.c", "-fPIC", "-MMD",
+                   "-MF", "/tmp/x.o.d", "-o", "/tmp/x.o"}));
+  EXPECT_EQ(hotswap::Compiler::DepfileOf("/tmp/x.o"), "/tmp/x.o.d");
+}
+
+TEST(CompilerScanArgumentsOnlyRunThePreprocessor) {
+  // No -c (Clang would warn it is unused), no object, only our depfile.
+  EXPECT_EQ(
+      hotswap::Compiler::ScanArguments(BuildCommand(), "/tmp/scan.d"),
+      Words({"cc", "-I/inc", "-O0", "/src/a.c", "-MM", "-MF", "/tmp/scan.d"}));
+}
+
+// ---------- FileWatcher ----------
+
+// Pretends `file` was saved: moves its modification time forward.
+void Touch(const fs::path& file) {
+  fs::last_write_time(file,
+                      fs::last_write_time(file) + std::chrono::seconds(5));
+}
+
+// Names of the sources to recompile, with the file that triggered each one.
+std::vector<std::pair<std::string, std::string>> Names(
+    const std::vector<hotswap::FileWatcher::Change>& changes) {
+  std::vector<std::pair<std::string, std::string>> out;
+  for (const auto& c : changes)
+    out.emplace_back(fs::path(c.command.file).filename().string(),
+                     fs::path(c.trigger).filename().string());
+  return out;
+}
+
+using Pairs = std::vector<std::pair<std::string, std::string>>;
+
+struct WatchedProject {
+  TempDir tmp;
+  hotswap::FileWatcher watcher;
+
+  WatchedProject() : watcher(Create(tmp)) {}
+
+  std::string Path(const char* name) const {
+    return (tmp.path() / name).string();
+  }
+
+  static std::vector<hotswap::CompileCommand> Create(const TempDir& tmp) {
+    for (const char* f : {"a.c", "b.c", "a.h", "common.h", "new.h"})
+      tmp.Touch(f);
+    std::vector<hotswap::CompileCommand> db;
+    for (const char* f : {"a.c", "b.c", "missing.c"})
+      db.push_back({tmp.path().string(), (tmp.path() / f).string(),
+                    Words({"cc", "-c", f})});
+    return db;
+  }
+};
+
+TEST(FileWatcherWatchesOnlyExistingSources) {
+  WatchedProject p;
+  EXPECT_EQ(p.watcher.size(), 2u);
+  EXPECT_EQ(p.watcher.header_count(), 0u);
+  EXPECT_TRUE(p.watcher.Changed().empty());
+  Touch(p.Path("a.c"));
+  EXPECT_EQ(Names(p.watcher.Changed()), Pairs({{"a.c", "a.c"}}));
+  EXPECT_TRUE(p.watcher.Changed().empty());  // reported once
+}
+
+TEST(FileWatcherRecompilesEveryTuIncludingAHeader) {
+  WatchedProject p;
+  p.watcher.SetDependencies(p.Path("a.c"),
+                            {p.Path("a.c"), p.Path("a.h"), p.Path("common.h")});
+  p.watcher.SetDependencies(p.Path("b.c"), {p.Path("common.h")});
+  EXPECT_EQ(p.watcher.header_count(), 2u);
+
+  Touch(p.Path("a.h"));
+  EXPECT_EQ(Names(p.watcher.Changed()), Pairs({{"a.c", "a.h"}}));
+  Touch(p.Path("common.h"));
+  EXPECT_EQ(Names(p.watcher.Changed()),
+            Pairs({{"a.c", "common.h"}, {"b.c", "common.h"}}));
+
+  // A TU is listed once, even if several of its files changed.
+  Touch(p.Path("a.h"));
+  Touch(p.Path("common.h"));
+  EXPECT_EQ(Names(p.watcher.Changed()),
+            Pairs({{"a.c", "a.h"}, {"b.c", "common.h"}}));
+}
+
+TEST(FileWatcherFollowsIncludesAddedAndRemoved) {
+  WatchedProject p;
+  p.watcher.SetDependencies(p.Path("a.c"), {p.Path("a.h"), p.Path("common.h")});
+  p.watcher.SetDependencies(p.Path("b.c"), {p.Path("common.h")});
+
+  // a.c now includes new.h instead of a.h; common.h is still used by both.
+  p.watcher.SetDependencies(p.Path("a.c"),
+                            {p.Path("new.h"), p.Path("common.h")});
+  EXPECT_EQ(p.watcher.header_count(), 2u);
+  Touch(p.Path("a.h"));
+  EXPECT_TRUE(p.watcher.Changed().empty());
+  Touch(p.Path("new.h"));
+  EXPECT_EQ(Names(p.watcher.Changed()), Pairs({{"a.c", "new.h"}}));
+
+  // Once no TU includes it any more, common.h is no longer watched.
+  p.watcher.SetDependencies(p.Path("a.c"), {});
+  p.watcher.SetDependencies(p.Path("b.c"), {});
+  EXPECT_EQ(p.watcher.header_count(), 0u);
+  Touch(p.Path("common.h"));
+  EXPECT_TRUE(p.watcher.Changed().empty());
+  // The sources themselves are always watched.
+  Touch(p.Path("b.c"));
+  EXPECT_EQ(Names(p.watcher.Changed()), Pairs({{"b.c", "b.c"}}));
+}
+
+TEST(FileWatcherIgnoresUnknownSourcesAndMissingHeaders) {
+  WatchedProject p;
+  p.watcher.SetDependencies(p.Path("other.c"), {p.Path("a.h")});
+  p.watcher.SetDependencies(p.Path("a.c"), {p.Path("gone.h")});
+  EXPECT_EQ(p.watcher.header_count(), 0u);
 }
 
 }  // namespace

@@ -24,6 +24,7 @@ add_library(hotswap_core STATIC
     src/platform/platform_macos.cc
     src/platform/process.cc
     src/rebuild/compiler.cc
+    src/rebuild/depfile.cc
     src/rebuild/file_watcher.cc
     src/rebuild/linker.cc
 )
