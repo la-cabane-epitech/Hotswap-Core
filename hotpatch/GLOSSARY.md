@@ -30,7 +30,9 @@ Terms used in the architecture diagram and in the README, from the most general 
 | **Inlining** | Optimization that copies the body of a function where it is called. An inlined function is no longer called, so patching it is useless. |
 | **LTO** (*Link-Time Optimization*) | Optimization done at link time, over the whole program. It can merge or remove functions, so it is disabled. |
 | **`-fPIC`** (*Position Independent Code*) | Code that works wherever it is loaded in memory. Required for a shared library. |
-| **Depfiles** (`-MF`, `-MD`…) | Files produced by the compiler that list the headers each `.cpp` includes. The agent removes them from the recompile command. |
+| **Header** (`.h`, `.hpp`) | File copied into every `.cpp` that `#include`s it. Changing it changes all those TUs, which must all be recompiled. |
+| **Depfiles** (`-MF`, `-MD`, `-MMD`, `-MM`…) | Files produced by the compiler that list the headers each `.cpp` includes, in Make syntax. The agent writes its own (`-MM` at startup, `-MMD` on each recompile) to know which TUs to recompile when a header is saved. |
+| **Preprocessor** | First stage of compilation: expands `#include`, `#define` and `#if`. With `-MM`, only this stage runs, which is enough to list the headers. |
 | **Link** | Step that assembles compiled code (`.o`) into an executable or a library. |
 | **`.o`** (object file) | The result of compiling a single `.cpp`, before linking. |
 

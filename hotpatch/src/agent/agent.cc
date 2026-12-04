@@ -2,6 +2,8 @@
 //
 // The Agent only orchestrates; each step is its own component:
 //   FileWatcher → Compiler → Linker → ReadSymbols + Loader → Patcher
+// Before watching, it asks the Compiler for the headers of every TU, so that
+// saving a header recompiles the TUs that include it.
 // It also measures how long each step takes and reports it.
 //
 // Exceptions never leave this file: a failed reload is logged and the
@@ -28,6 +30,7 @@
 #include "hotswap/platform/log.h"
 #include "hotswap/platform/platform.h"
 #include "hotswap/rebuild/compiler.h"
+#include "hotswap/rebuild/depfile.h"
 #include "hotswap/rebuild/file_watcher.h"
 #include "hotswap/rebuild/linker.h"
 
@@ -55,15 +58,16 @@ class Agent {
   size_t file_count() const { return watcher_.size(); }
 
   [[noreturn]] void Run() {
+    ScanDependencies();
     while (true) {
-      for (const CompileCommand& cc : watcher_.Changed()) {
+      for (const FileWatcher::Change& change : watcher_.Changed()) {
         try {
-          Reload(cc);
+          Reload(change);
         } catch (const std::exception& e) {
           // Any failed step: nothing was written, the old code keeps running.
           Log("%s : rechargement abandonné, le programme garde l'ancien "
               "code.\n%s",
-              fs::path(cc.file).filename().c_str(), e.what());
+              fs::path(change.command.file).filename().c_str(), e.what());
         }
       }
       std::this_thread::sleep_for(FileWatcher::kPollInterval);
@@ -80,9 +84,38 @@ class Agent {
   int generation_ = 0;  ///< Numbers temporary files, failures included.
   int applied_ = 0;     ///< Displayed version number: patches actually applied.
 
-  void Reload(const CompileCommand& cc) {
+  // Lists the headers of every TU (preprocessor only). Runs in the watcher
+  // thread, so the program starts without waiting for it. A TU that cannot be
+  // analyzed (generated header missing…) is still reloaded when its source
+  // is saved, and gets its headers from its first successful recompile.
+  void ScanDependencies() {
+    const auto t0 = Clock::now();
+    const fs::path depfile = work_dir_ / "scan.d";
+    size_t failed = 0;
+    for (const CompileCommand& cc : watcher_.sources()) {
+      try {
+        watcher_.SetDependencies(
+            cc.file, compiler_.ListDependencies(cc, depfile.string()));
+      } catch (const std::exception& e) {
+        ++failed;
+        if (verbose)
+          Log("%s : en-têtes inconnus, %s",
+              fs::path(cc.file).filename().c_str(), e.what());
+      }
+    }
+    Log("%zu en-tête(s) surveillé(s), analyse %.0f ms%s",
+        watcher_.header_count(), MsSince(t0),
+        failed ? " (certains fichiers non analysés, -v pour le détail)" : "");
+  }
+
+  void Reload(const FileWatcher::Change& change) {
+    const CompileCommand& cc = change.command;
     const auto t0 = Clock::now();
     const std::string name = fs::path(cc.file).filename().string();
+    const std::string cause =
+        change.trigger == cc.file
+            ? ""
+            : ", " + fs::path(change.trigger).filename().string() + " modifié";
     const std::string stem =
         fs::path(cc.file).stem().string() + "_" + std::to_string(++generation_);
     const std::string obj = (work_dir_ / (stem + ".o")).string();
@@ -92,6 +125,7 @@ class Agent {
     // 1. Recompile the modified TU.
     compiler_.Compile(cc, obj);
     const double compile_ms = MsSince(t0);
+    UpdateDependencies(cc, obj);
 
     // 2. Link it as a shared library.
     const auto t1 = Clock::now();
@@ -114,13 +148,26 @@ class Agent {
     const Patcher::Result result = patcher_.Redirect(entries);
     const double patch_ms = MsSince(t3);
 
-    Log("%s rechargé (v%d) : %zu fonction(s), %zu saut(s)%s | compile %.0f ms, "
-        "link %.0f ms, "
-        "chargement %.1f ms, patch %.2f ms, total %.0f ms",
-        name.c_str(), ++applied_, result.functions, result.jumps,
+    Log("%s rechargé (v%d%s) : %zu fonction(s), %zu saut(s)%s | compile %.0f "
+        "ms, link %.0f ms, chargement %.1f ms, patch %.2f ms, total %.0f ms",
+        name.c_str(), ++applied_, cause.c_str(), result.functions, result.jumps,
         result.skipped ? " (certaines ignorées)" : "", compile_ms, link_ms,
         load_ms, patch_ms, MsSince(t0));
     WarnFreshState(name, symbols.fresh_state);
+  }
+
+  // The recompile wrote the TU's current headers: an #include added or removed
+  // since the last time is taken into account. Not fatal: on failure the
+  // previous list is kept.
+  void UpdateDependencies(const CompileCommand& cc, const std::string& obj) {
+    try {
+      watcher_.SetDependencies(
+          cc.file, ReadDepfile(Compiler::DepfileOf(obj), cc.directory));
+    } catch (const std::exception& e) {
+      if (verbose)
+        Log("%s : liste des en-têtes non mise à jour, %s",
+            fs::path(cc.file).filename().c_str(), e.what());
+    }
   }
 
   // Variables defined in the TU that the patch does not share with the program.
