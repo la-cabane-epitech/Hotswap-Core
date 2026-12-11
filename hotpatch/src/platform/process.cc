@@ -32,7 +32,8 @@ RunResult RunCommand(const std::vector<std::string>& argv,
     return result;
   }
   int status_fds[2];
-  if (pipe2(status_fds, O_CLOEXEC) != 0) {
+  // pipe2() is Linux-only; close-on-exec keeps the command from holding it.
+  if (pipe(status_fds) != 0 || fcntl(status_fds[1], F_SETFD, FD_CLOEXEC) != 0) {
     close(fds[0]);
     close(fds[1]);
     result.output = "pipe() a échoué";
