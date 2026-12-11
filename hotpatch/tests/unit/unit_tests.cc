@@ -5,7 +5,9 @@
 // Minimal harness on purpose (no external dependency): each TEST registers a
 // function, EXPECT_* records failures, main() runs them all and returns 1 if
 // any failed. An exception escaping a test counts as a failure.
+#include <signal.h>
 #include <stdlib.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <cstdio>
@@ -18,6 +20,7 @@
 #include "hotswap/compile_db/json.h"
 #include "hotswap/error.h"
 #include "hotswap/launcher/cli.h"
+#include "hotswap/platform/process.h"
 
 namespace fs = std::filesystem;
 
@@ -339,6 +342,34 @@ TEST(LoadCompileDbReportsErrors) {
   const std::string object = (tmp.path() / "object.json").string();
   EXPECT_THROW_MESSAGE(hotswap::LoadCompileDb(object), hotswap::Error, error);
   EXPECT_EQ(error, object + " : un tableau JSON est attendu");
+}
+
+void ReapAllChildren(int) {
+  while (waitpid(-1, nullptr, WNOHANG) > 0) {
+  }
+}
+
+// The target may ignore SIGCHLD or reap every child itself (ECHILD).
+void ExpectExitCodesWithSigchld(void (*handler)(int)) {
+  struct sigaction sa = {}, old = {};
+  sa.sa_handler = handler;
+  sigaction(SIGCHLD, &sa, &old);
+  hotswap::RunResult ok = hotswap::RunCommand({"sh", "-c", "echo hi"}, "");
+  hotswap::RunResult ko = hotswap::RunCommand({"sh", "-c", "exit 3"}, "");
+  sigaction(SIGCHLD, &old, nullptr);
+  EXPECT_EQ(ok.exit_code, 0);
+  EXPECT_EQ(ok.output, "hi\n");
+  EXPECT_EQ(ko.exit_code, 3);
+}
+
+TEST(RunCommandReportsExitCode) { ExpectExitCodesWithSigchld(SIG_DFL); }
+
+TEST(RunCommandWorksWhenTargetIgnoresSigchld) {
+  ExpectExitCodesWithSigchld(SIG_IGN);
+}
+
+TEST(RunCommandWorksWhenTargetReapsChildren) {
+  ExpectExitCodesWithSigchld(ReapAllChildren);
 }
 
 }  // namespace
