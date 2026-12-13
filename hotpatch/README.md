@@ -6,6 +6,8 @@ The program does not restart, keeps its state and contains no Hotswap code at al
 Tested platforms: macOS ARM64, Linux ARM64, Linux x86-64.
 
 Unfamiliar term (NOP, LTO, `dlopen`…)? See the [glossary](GLOSSARY.md).
+How it runs, which processes and threads exist, and how the pieces talk to each other: see the
+[architecture](docs/ARCHITECTURE.md).
 
 ## Try it
 
@@ -162,6 +164,9 @@ save → recompile the TU (same flags) → link as .so/.dylib → dlopen → jum
 | Linking | `-shared` (Linux) or `-dynamiclib -undefined dynamic_lookup` (macOS): symbols from other TUs are resolved in the executable, so globals from other files are shared. |
 | Redirecting | `-fpatchable-function-entry` reserves 16 bytes of NOPs at the entry of every function. A jump to the new version is written there, in the executable **and** in every previous patch (no trampoline chain). |
 | Safe point | The other threads are paused while writing. If one of them is in the middle of an area to rewrite, the attempt is retried 1 ms later. |
+
+The full picture (processes and threads over time, sequence diagrams of startup and of a reload, communication
+channels, environment variables and other contracts, failure handling) is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Code layout
 
