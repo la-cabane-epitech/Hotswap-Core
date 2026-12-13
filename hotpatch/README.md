@@ -6,6 +6,7 @@ The program does not restart, keeps its state and contains no Hotswap code at al
 Tested platforms: macOS ARM64, Linux ARM64, Linux x86-64.
 
 Unfamiliar term (NOP, LTO, `dlopen`…)? See the [glossary](GLOSSARY.md).
+What can and cannot be hot patched: see the [support matrix](docs/SUPPORT_MATRIX.md).
 
 ## Try it
 
@@ -237,15 +238,23 @@ One way to reduce this cost: a custom loader (`mmap` + relocations) that bypasse
 
 ## Current limitations
 
-- **Globals defined in the modified file**: on Linux, non-`static` globals are shared with the executable (ELF interposition). On macOS, and for `static` variables everywhere (including function-local `static`s), the patch uses its own copy, which starts again from its initial value. The agent **lists these variables** on every reload (`ATTENTION, ces variables repartent…`). Workaround: keep the state in another TU (see `tests/demo/state.c`) or in an object. The real fix is relocating them to the old addresses.
-- **Weak** functions and variables (inline, templates, statics defined in headers) are neither redirected nor reported: the loader merges them with the program's. A few header-internal statics (e.g. `asio::error::misc_category`) still show up in the warning; they are recomputed identically, so they have no effect.
-- A function **already running** keeps the old code until its next call. A function that never returns, such as `main()` holding the game loop, therefore never picks up changes. Only the functions it calls (`Update()`, `Draw()`…) change. Checked on Space Invaders (`tests/space-invaders`).
-- **Headers** are not watched: editing a `.h` recompiles nothing (depfile support to come).
-- No struct layout changes and no DWARF diff (deliberately out of scope for now).
-- `static` functions of the executable are not redirected. New versions of their callers do use the new versions, but a function pointer kept from before the patch still calls the old one.
+The full list, row by row and with the evidence behind each answer (automated test, manual run or code
+analysis only), is in the [support matrix](docs/SUPPORT_MATRIX.md). In short:
+
+- **What works**: the body of non-`static` functions and of member functions defined outside their class, in a
+  `.c` / `.cc` / `.cpp` file; new functions; the program's heap objects, threads and globals defined in other files
+  are kept.
+- **Ignored**: headers, templates, `inline` functions and methods defined inside the class body (weak symbols).
+  `static` functions and lambdas only change for the reloaded functions that call them.
+- **Reset**: `static` variables of the saved file, and on Linux, globals with a constructor (`std::vector`…) defined
+  in the saved file, **without warning**. Keep long-lived state in a file you do not edit.
+- **Not supported, may crash**: changing the layout of a struct or class that has live objects, adding a `virtual`
+  method, changing a C function's parameters or any return type.
+- A function that is running and never returns (a `main()` holding the game loop) keeps its old code.
+- Memory and disk used by patches are never freed (per reload of the demo: about 27 KB of memory on Linux, 75 KB
+  on macOS).
 - macOS: binaries with the hardened runtime and system binaries protected by SIP are not supported.
-- The project's shared libraries are patched if they were built with the same flags. System libraries and prebuilt dependencies (raylib, asio…) are not, and do not need to be.
-- Multiple threads: checked on the R-Type server (TCP and UDP threads active during patches), but there is no dedicated automated test yet.
+- A program that waits for any child process (`wait()`, `waitpid(-1, …)`) breaks every reload (known bug).
 
 ## Tests
 
@@ -264,6 +273,9 @@ The e2e test runs the demo, modifies `game.c` twice while it runs, then checks t
 - the new messages are printed;
 - points go from 1 to 10;
 - the frame counter never restarted from zero.
+
+`tests/bench/memory.sh` (Linux and macOS) reloads the demo N times and prints the memory, threads, disk and timings after
+each reload; its usage, including from macOS through Docker, is at the top of the script.
 
 ## Technology watch
 
